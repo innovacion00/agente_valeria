@@ -21,8 +21,8 @@ export const SWIFT: Record<BankName, string> = {
 };
 
 export const BANK_GROUPS: Record<string, BankGroup> = {
-  ABI_SANSIRAKA: {
-    hotels: ['ABI', 'SANSIRAKA'],
+  SANSIRAKA: {
+    hotels: ['SANSIRAKA'],
     accounts: [
       { bank: 'Bancolombia', holder: 'SMART STAY SAS', type: 'Cuenta Corriente', number: '08500008723', nit: '901691840-2' },
       { bank: 'Davivienda', holder: 'SMART STAY SAS', type: 'Cuenta Corriente', number: '057169987054', nit: '901691840-2' },
@@ -42,8 +42,8 @@ export const BANK_GROUPS: Record<string, BankGroup> = {
       { bank: 'Davivienda', holder: 'SOCIEDAD HOTELERA FAM SAS', type: 'Cuenta Corriente', number: '108969947457', nit: '901718424' },
     ],
   },
-  MARINA_MADISSON: {
-    hotels: ['MARINA', 'MADISSON'],
+  MARINA: {
+    hotels: ['MARINA'],
     accounts: [
       { bank: 'Bancolombia', holder: 'DT HOTELES & INN SAS', type: 'Cuenta Corriente', number: '098-000011-52', nit: '900.725.984-9' },
     ],

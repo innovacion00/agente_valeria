@@ -167,7 +167,7 @@ describe('get_hotel_info', () => {
 
   it('returns parking by city', async () => {
     const r = (await hotelInfoTool.execute(JSON.stringify({ topic: 'parking', city: 'BOGOTA' }), makeCtx())) as { text: string };
-    expect(r.text).toContain('Madisson');
+    expect(r.text).toContain('Windsor');
   });
 
   it('routes events to the right mailbox', async () => {
@@ -179,7 +179,7 @@ describe('get_hotel_info', () => {
     const r = (await hotelInfoTool.execute(JSON.stringify({ topic: 'hotels', city: 'BOGOTA' }), makeCtx())) as {
       hotels: { name: string }[];
     };
-    expect(r.hotels.map((h) => h.name).sort()).toEqual(['Madisson Inn', 'Windsor House']);
+    expect(r.hotels.map((h) => h.name).sort()).toEqual(['Windsor House']);
   });
 });
 
@@ -251,19 +251,21 @@ describe('check_availability: planes de alimentación solo si el cliente los pid
 });
 
 describe('check_availability: hoteles sin disponibilidad', () => {
-  const args = JSON.stringify({ city: 'BOGOTA', checkIn: '2026-12-15', nights: 2, rooms: [{ adults: 2 }] });
+  const santaMarta = JSON.stringify({ city: 'SANTA_MARTA', checkIn: '2026-12-15', nights: 2, rooms: [{ adults: 2 }] });
 
   it('lists the city hotels that returned no availability so the model stops chasing them', async () => {
     const ctx = makeCtx();
-    ctx.api.availability = { options: [makeOption({ hotel: 'WINDSOR' })] };
-    const r = (await checkAvailabilityTool.execute(args, ctx)) as { hotelsWithoutAvailability: string[] };
-    expect(r.hotelsWithoutAvailability).toEqual(['Madisson Inn']);
+    ctx.api.availability = { options: [makeOption({ hotel: 'SANSIRAKA' })] };
+    const r = (await checkAvailabilityTool.execute(santaMarta, ctx)) as { hotelsWithoutAvailability: string[] };
+    expect(r.hotelsWithoutAvailability).toEqual(['Axis Inn', 'Rodadero Inn', 'Playa Salguero']);
   });
 
   it('is empty when every hotel of the city has availability', async () => {
     const ctx = makeCtx();
-    ctx.api.availability = { options: [makeOption({ hotel: 'WINDSOR' }), makeOption({ hotel: 'MADISSON' })] };
-    const r = (await checkAvailabilityTool.execute(args, ctx)) as { hotelsWithoutAvailability: string[] };
+    ctx.api.availability = {
+      options: (['SANSIRAKA', 'AXIS', 'RODADERO', 'PLAYA_SALGUERO'] as const).map((hotel) => makeOption({ hotel })),
+    };
+    const r = (await checkAvailabilityTool.execute(santaMarta, ctx)) as { hotelsWithoutAvailability: string[] };
     expect(r.hotelsWithoutAvailability).toEqual([]);
   });
 
@@ -271,9 +273,19 @@ describe('check_availability: hoteles sin disponibilidad', () => {
     const ctx = makeCtx();
     ctx.api.availability = { options: [] };
     const r = (await checkAvailabilityTool.execute(
-      JSON.stringify({ city: 'BOGOTA', hotel: 'MADISSON', checkIn: '2026-12-15', nights: 2, rooms: [{ adults: 2 }] }),
+      JSON.stringify({ city: 'SANTA_MARTA', hotel: 'AXIS', checkIn: '2026-12-15', nights: 2, rooms: [{ adults: 2 }] }),
       ctx,
     )) as { hotelsWithoutAvailability: string[] };
-    expect(r.hotelsWithoutAvailability).toEqual(['Madisson Inn']);
+    expect(r.hotelsWithoutAvailability).toEqual(['Axis Inn']);
+  });
+
+  it('Bogotá now has a single hotel (Windsor House)', async () => {
+    const ctx = makeCtx();
+    ctx.api.availability = { options: [] };
+    const r = (await checkAvailabilityTool.execute(
+      JSON.stringify({ city: 'BOGOTA', checkIn: '2026-12-15', nights: 2, rooms: [{ adults: 2 }] }),
+      ctx,
+    )) as { hotelsWithoutAvailability: string[] };
+    expect(r.hotelsWithoutAvailability).toEqual(['Windsor House']);
   });
 });

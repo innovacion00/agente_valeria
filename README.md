@@ -27,7 +27,7 @@ Nota: el link de pago de una reserva existente se genera en los tres modos.
 ## Reglas de negocio importantes
 - **Cancelación automática** solo si: la solicitud es explícita, el código es de reserva directa (`CB` + 8 caracteres), el PMS confirma código + nombre, el estado es Garantizada o Confirmada, no hay pagos registrados y se cumple la política del hotel (`config/cancellation-policies.json`). Si algo falla, se escala a un humano. El PMS no informa la tarifa, así que se usa la regla por defecto del hotel; una tarifa no reembolsable no se detecta.
 - **Link de pago** para una reserva existente: el monto debe venir en el correo del cliente (o en el hilo); si no, el agente lo pregunta.
-- **Hoteles excluidos**: Bocagrande, El Marqués, Patio Corao, Zulita y Hotel 1525. Se filtran de las cotizaciones y, si el cliente los pide, el correo se escala.
+- **Hoteles excluidos**: Bocagrande, El Marqués, Patio Corao, Zulita, Hotel 1525, **Abi Inn y Madisson Inn**. Se filtran de las cotizaciones y de la búsqueda de reservas en el PMS, y si el cliente los pide, el correo se escala. El agente atiende 10 hoteles: Azuan, Aixo, Avexi, Marina y Boquilla (Cartagena); Windsor House (Bogotá); Sansiraka, Axis Inn, Rodadero Inn y Playa Salguero (Santa Marta).
 - **Planes**: el sufijo de la tarifa define el plan (`Neto` = Solo Desayuno, `PA` = Pensión Completa, `PAM` = Media Pensión).
 
 ## Qué correos atiende

@@ -11,9 +11,7 @@ export const HOTEL_IDS = [
   'AIXO',
   'AVEXI',
   'MARINA',
-  'ABI',
   'WINDSOR',
-  'MADISSON',
   'SANSIRAKA',
   'AXIS',
   'RODADERO',
@@ -36,15 +34,13 @@ export interface Hotel {
 }
 
 // Hoteles del catálogo de la API que el agente NO atiende (Bocagrande, El Marqués, Patio Corao,
-// Zulita, 1525) se excluyen a propósito: si un cliente los menciona, el correo se escala.
+// Zulita, 1525, Abi Inn y Madisson Inn) se excluyen a propósito: si un cliente los menciona, el correo se escala.
 export const HOTELS: Record<HotelId, Hotel> = {
   AZUAN: { id: 'AZUAN', name: 'Azuan Suites', city: 'CARTAGENA', multiPlan: false, roomcloudId: 13645, autocoreId: 1 },
   AIXO: { id: 'AIXO', name: 'Aixo Suites', city: 'CARTAGENA', multiPlan: true, roomcloudId: 13633, autocoreId: 4 },
   AVEXI: { id: 'AVEXI', name: 'Avexi Suites', city: 'CARTAGENA', multiPlan: false, roomcloudId: 13644, autocoreId: 6 },
   MARINA: { id: 'MARINA', name: 'Marina Suites', city: 'CARTAGENA', multiPlan: false, roomcloudId: 13643, autocoreId: 9 },
-  ABI: { id: 'ABI', name: 'Abi Inn', city: 'CARTAGENA', multiPlan: false, roomcloudId: 17644, autocoreId: 5 },
   WINDSOR: { id: 'WINDSOR', name: 'Windsor House', city: 'BOGOTA', multiPlan: true, roomcloudId: 18004, autocoreId: 10 },
-  MADISSON: { id: 'MADISSON', name: 'Madisson Inn', city: 'BOGOTA', multiPlan: true, roomcloudId: 16255, autocoreId: 3 },
   SANSIRAKA: { id: 'SANSIRAKA', name: 'Sansiraka', city: 'SANTA_MARTA', multiPlan: true, roomcloudId: 15740, autocoreId: 44 },
   AXIS: { id: 'AXIS', name: 'Axis Inn', city: 'SANTA_MARTA', multiPlan: true, roomcloudId: 19629, autocoreId: 48 },
   RODADERO: { id: 'RODADERO', name: 'Rodadero Inn', city: 'SANTA_MARTA', multiPlan: false, roomcloudId: 17491, autocoreId: 8 },

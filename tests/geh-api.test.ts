@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { HOTEL_IDS } from '../src/knowledge/hotels';
 import {
   ApiError, GehBookingApi, addDays, mapCityAvailability, mapPmsReservation, planFromRate,
 } from '../src/api/geh-api';
@@ -122,7 +123,11 @@ describe('GehBookingApi.getBooking', () => {
       body: JSON.parse(String(init.body)).hotelId === 13644 ? found : notFound,
     }));
     const r = await client.getBooking({ locator: '4QLUAX', guestName: 'YETSENIA' });
-    expect(calls).toHaveLength(12);
+    expect(calls).toHaveLength(HOTEL_IDS.length);
+    // Abi Inn (17644) y Madisson Inn (16255) salieron del catálogo: ya no se consultan en el PMS
+    const queried = calls.map((c) => JSON.parse(String(c.init.body)).hotelId);
+    expect(queried).not.toContain(17644);
+    expect(queried).not.toContain(16255);
     expect(r).toMatchObject({ found: true, hotel: 'AVEXI' });
   });
 
@@ -223,5 +228,25 @@ describe('GehBookingApi.cancelBooking', () => {
 describe('addDays', () => {
   it('crosses month boundaries', () => {
     expect(addDays('2026-12-30', 3)).toBe('2027-01-02');
+  });
+});
+
+describe('mapCityAvailability: hoteles excluidos', () => {
+  const raw = (id: number, name: string) => ({
+    hotel: { roomcloud_id: id, name },
+    availability: [
+      {
+        available_rooms: [
+          {
+            roomId: '1', roomName: 'Doble', count: 2,
+            products: [{ rateId: '9', rateDescription: 'Doble[Neto]', refundable: 'full' as const, baseRate: { amountBeforeTax: 100, amountAfterTax: 119 } }],
+          },
+        ],
+      },
+    ],
+  });
+  it('drops Abi Inn (17644) and Madisson Inn (16255) even if the API returns availability for them', () => {
+    const options = mapCityAvailability([raw(17644, 'Hotel Abi Inn'), raw(16255, 'Madisson Inn'), raw(18004, 'Windsor House')]);
+    expect(options.map((o) => o.hotel)).toEqual(['WINDSOR']);
   });
 });

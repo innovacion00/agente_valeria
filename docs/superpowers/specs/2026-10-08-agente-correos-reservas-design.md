@@ -143,3 +143,5 @@ El Swagger real (`api-spec/openapi.json`) cambió varias decisiones del diseño 
 - **Reserva nueva**: usa `roomId` y `rateId` de la disponibilidad, revalida habitación y precio antes de crear y pide a Autocore enviar el link de pago al huésped (`send_link`).
 - **Planes**: no hay campo; el sufijo de la tarifa lo indica (`Neto` = Solo Desayuno, `PA` = Pensión Completa, `PAM` = Media Pensión).
 - **Hoteles excluidos del agente**: Bocagrande, El Marqués, Patio Corao, Zulita y Hotel 1525. Boquilla Suites (Cartagena) y Playa Salguero (Santa Marta) sí se atienden, con las cuentas bancarias actualizadas.
+
+- **Actualización posterior**: Abi Inn y Madisson Inn también salieron del catálogo del agente. Quedan 10 hoteles, Bogotá solo tiene Windsor House, y los grupos bancarios de Sansiraka y Marina Suites quedaron de un solo hotel.

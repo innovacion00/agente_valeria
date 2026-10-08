@@ -7,7 +7,7 @@ export function parkingInfo(city: City): string {
     case 'SANTA_MARTA':
       return 'Los hoteles Sansiraka y Axis Inn cuentan con parqueadero interno y es totalmente gratis.';
     case 'BOGOTA':
-      return 'Tanto el hotel Madisson como el hotel Windsor cuentan con parqueadero interno y es totalmente gratis.';
+      return 'El hotel Windsor House cuenta con parqueadero interno y es totalmente gratis.';
   }
 }
 

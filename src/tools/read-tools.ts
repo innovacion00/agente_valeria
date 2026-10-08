@@ -19,7 +19,7 @@ export const checkAvailabilityTool = defineTool({
   description:
     'Consulta disponibilidad y tarifas por ciudad (siempre consulta toda la ciudad; hotel solo filtra). ' +
     'Cada elemento de rooms es UNA habitación y cada opción devuelta indica a qué habitación (roomIndex) corresponde. ' +
-    'Los precios son el total de la estadía por habitación. Solo Aixo Suites, Axis Inn, Windsor House, Madisson Inn y Sansiraka ' +
+    'Los precios son el total de la estadía por habitación. Solo Aixo Suites, Axis Inn, Windsor House y Sansiraka ' +
     'tienen planes distintos a Solo Desayuno. Sin plan indicado devuelve solo Solo Desayuno e informa en otherPlansAvailableByHotel qué otros planes existen; ' +
     'para cotizar Media Pensión o Pensión Completa vuelve a consultar con el parámetro plan. Guarda roomId y rateId: se necesitan para reservar. ' +
     'hotelsWithoutAvailability lista los hoteles de la ciudad sin disponibilidad: no los vuelvas a consultar, solo menciónalo.',

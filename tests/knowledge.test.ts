@@ -4,9 +4,9 @@ import { bankInstructions, BANK_GROUPS } from '../src/knowledge/banks';
 import { parkingInfo, eventsContact } from '../src/knowledge/info';
 
 describe('hotels', () => {
-  it('marks only the five multi-plan hotels', () => {
+  it('marks only the four multi-plan hotels', () => {
     const multi = HOTEL_IDS.filter((h) => HOTELS[h].multiPlan).sort();
-    expect(multi).toEqual(['AIXO', 'AXIS', 'MADISSON', 'SANSIRAKA', 'WINDSOR']);
+    expect(multi).toEqual(['AIXO', 'AXIS', 'SANSIRAKA', 'WINDSOR']);
   });
 });
 
@@ -28,7 +28,7 @@ describe('banks', () => {
   });
 
   it('never mixes accounts across groups', () => {
-    const abi = bankInstructions('ABI').text;
+    const abi = bankInstructions('SANSIRAKA').text;
     expect(abi).toContain('SMART STAY SAS');
     expect(abi).not.toContain('057169989969');
     expect(abi).not.toContain('Caribe Hoteles');
@@ -65,9 +65,10 @@ describe('parking', () => {
     expect(t).toContain('Sansiraka');
     expect(t).toContain('Axis Inn');
   });
-  it('Bogotá: Madisson and Windsor', () => {
+  it('Bogotá: only Windsor House', () => {
     const t = parkingInfo('BOGOTA');
-    expect(t).toContain('Madisson');
+    expect(t).toContain('Windsor');
+    expect(t).not.toContain('Madisson');
     expect(t).toContain('Windsor');
   });
 });
@@ -78,5 +79,20 @@ describe('events', () => {
   });
   it('other hotels route to eventos@', () => {
     expect(eventsContact('AZUAN').email).toBe('eventos@gehsuites.com');
+  });
+});
+
+describe('catálogo: hoteles excluidos del agente', () => {
+  it('Abi Inn y Madisson Inn ya no están en el catálogo', () => {
+    const ids = HOTEL_IDS as readonly string[];
+    expect(ids).not.toContain('ABI');
+    expect(ids).not.toContain('MADISSON');
+    const names = Object.values(HOTELS).map((h) => h.name);
+    expect(names).not.toContain('Abi Inn');
+    expect(names).not.toContain('Madisson Inn');
+  });
+  it('quedan 10 hoteles y Bogotá solo tiene Windsor House', () => {
+    expect(HOTEL_IDS).toHaveLength(10);
+    expect(Object.values(HOTELS).filter((h) => h.city === 'BOGOTA').map((h) => h.name)).toEqual(['Windsor House']);
   });
 });

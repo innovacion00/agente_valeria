@@ -26,7 +26,7 @@ describe('runAgent', () => {
     await runAgent({ llm, tools: buildTools(), ctx, systemPrompt: 's', userContent: 'u', maxIterations: 5 });
     const second = llm.seen[1];
     const toolMsg = second.find((m) => m.role === 'tool');
-    expect(toolMsg && 'content' in toolMsg && toolMsg.content).toContain('Madisson');
+    expect(toolMsg && 'content' in toolMsg && toolMsg.content).toContain('Windsor');
   });
 
   it('returns an error to the model for unknown tools', async () => {
