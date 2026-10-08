@@ -92,6 +92,14 @@ const ESCALATION_RULES: { label: string; keywords: string[] }[] = [
     ],
   },
   {
+    // Activar o reactivar una reserva lo gestiona una persona; el agente nunca responde estas solicitudes.
+    label: 'Activación de reserva',
+    keywords: [
+      'activacion', 'activar la reserva', 'activar reserva', 'activar mi reserva', 'activar su reserva', 'activar esta reserva',
+      'activen la reserva', 'activen esta reserva', 'reactivar', 'reactivacion',
+    ],
+  },
+  {
     label: 'Soporte de pago o abono ya realizado',
     keywords: [
       'adjunto pago', 'adjunto el pago', 'adjunto abono', 'adjunto el abono', 'adjunto soporte', 'adjunto comprobante',

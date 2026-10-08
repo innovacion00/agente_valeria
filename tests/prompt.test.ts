@@ -146,3 +146,9 @@ describe('buildSystemPrompt: eventos fuera de Bogotá', () => {
     expect(buildSystemPrompt('2026-10-08')).toContain('sin preguntar el hotel ni ofrecer una lista de hoteles');
   });
 });
+
+describe('buildSystemPrompt: activación de reservas', () => {
+  it('manda a una persona las solicitudes de activar o reactivar una reserva', () => {
+    expect(buildSystemPrompt('2026-10-08')).toContain('Las solicitudes de activar o reactivar una reserva');
+  });
+});

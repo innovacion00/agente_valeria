@@ -165,3 +165,42 @@ describe('espera mínima antes de responder (margen para que una persona atienda
     expect((await runCycle(deps)).results.ignored).toBe(1);
   });
 });
+
+describe('incidente 3: activación de reserva (En Modo Vacaciones SAS)', () => {
+  it('escalates the real email by rule, without calling the model', () => {
+    const d = classify(
+      makeEmail({
+        from: 'EN MODO VACACIONES SAS <enmodovacacionesas@gmail.com>',
+        subject: 'activacion de reserva CB39449891',
+        body: 'Cordial saludo Señores GEH\nSolicito de tu amable colaboracion con la activación de la siguiente reserva para pago inmediato, quedo atenta a tus comentarios\nCB39449891',
+      }),
+    );
+    expect(d.kind).toBe('escalate');
+    expect(d).toMatchObject({ reason: expect.stringContaining('Activación de reserva') });
+  });
+
+  it('escalates the usual ways of asking to activate or reactivate a booking', () => {
+    for (const body of [
+      'Por favor activen la reserva CB12345678 para pago inmediato',
+      'Necesito activar mi reserva',
+      'Solicito la reactivación de la reserva',
+      'Quedo atento a la activación',
+    ]) {
+      expect(classify(makeEmail({ body })).kind, body).toBe('escalate');
+    }
+  });
+
+  it('never creates a draft or sends a reply for it', async () => {
+    const { deps, gateway, llm } = setup('draft');
+    const status = await processEmail(deps, makeEmail({ subject: 'activacion de reserva CB39449891', body: 'Solicito la activación de la reserva CB39449891 para pago inmediato' }));
+    expect(status).toBe('escalated');
+    expect(llm.seen).toHaveLength(0);
+    expect(gateway.called('createReplyDraft')).toBe(false);
+    expect(gateway.called('reply')).toBe(false);
+  });
+
+  it('does not affect ordinary quote or payment-link requests', () => {
+    expect(classify(makeEmail({ body: 'Envíenme el link de pago de la reserva CB12345678 por $500.000' })).kind).toBe('process');
+    expect(classify(makeEmail({ body: 'Cotización en Cartagena para 2 adultos del 10 al 12 de diciembre' })).kind).toBe('process');
+  });
+});
