@@ -1,0 +1,125 @@
+import { describe, it, expect } from 'vitest';
+import { processEmail, type PipelineDeps } from '../src/pipeline/process-email';
+import { Store } from '../src/store/store';
+import { Outbox } from '../src/outbox';
+import { FakeBookingApi, FakeGateway, FakeLlm, POLICIES, done, makeEmail, toolCall } from './helpers/fakes';
+import type { AssistantMessage } from '../src/agent/agent';
+import type { Mode, ThreadMessage } from '../src/types';
+
+function setup(mode: Mode, script: AssistantMessage[] = []) {
+  const gateway = new FakeGateway();
+  const api = new FakeBookingApi();
+  const store = new Store(':memory:', mode);
+  const llm = new FakeLlm(script);
+  const deps: PipelineDeps = {
+    store, gateway, api, llm,
+    outbox: new Outbox(gateway, mode, () => {}),
+    policies: POLICIES,
+    mode,
+    signature: 'Atentamente,\nGeh Suites Hotels',
+    maxIterations: 6,
+    maxAttempts: 2,
+    legalForwardTo: 'legal@example.com',
+    now: () => new Date('2026-10-08T12:00:00Z'),
+    log: () => {},
+  };
+  return { deps, gateway, api, store, llm };
+}
+
+const clientMsg = (body: string): ThreadMessage => ({ id: 'm1', from: 'Cliente <cliente@gmail.com>', date: 'd', body, fromUs: false });
+
+describe('processEmail', () => {
+  it('ignores OTA mail without calling the LLM, and marks it read in auto', async () => {
+    const { deps, gateway, store, llm } = setup('auto');
+    const status = await processEmail(deps, makeEmail({ from: 'x@booking.com' }));
+    expect(status).toBe('ignored');
+    expect(gateway.called('markRead')).toBe(true);
+    expect(llm.seen).toHaveLength(0);
+    expect(store.statusOf('m1')?.status).toBe('ignored');
+  });
+
+  it('forwards legal mail to the configured address', async () => {
+    const { deps, gateway } = setup('auto');
+    const status = await processEmail(deps, makeEmail({ body: 'Presento un derecho de petición' }));
+    expect(status).toBe('forwarded');
+    expect(gateway.calls.find((c) => c.method === 'forward')?.args).toEqual(['m1', 'legal@example.com']);
+  });
+
+  it('escalates keywords: no reply, stays unread', async () => {
+    const { deps, gateway, store } = setup('auto');
+    const status = await processEmail(deps, makeEmail({ body: 'Quiero un reembolso' }));
+    expect(status).toBe('escalated');
+    expect(gateway.called('reply')).toBe(false);
+    expect(gateway.called('markRead')).toBe(false);
+    expect(store.statusOf('m1')?.reason).toContain('Reembolso');
+  });
+
+  it('answers a request end to end (auto)', async () => {
+    const { deps, gateway, store } = setup('auto', [
+      toolCall('get_hotel_info', { topic: 'parking', city: 'BOGOTA' }),
+      toolCall('reply_to_email', { body: 'Estimado cliente, el parqueadero es gratis en ambos hoteles.' }),
+      done,
+    ]);
+    gateway.threads['t1'] = [clientMsg('¿Hay parqueadero en Bogotá?')];
+    const status = await processEmail(deps, makeEmail({ body: '¿Hay parqueadero en Bogotá?' }));
+    expect(status).toBe('replied');
+    expect(gateway.called('reply')).toBe(true);
+    expect(gateway.called('markRead')).toBe(true);
+    expect(store.actionsFor('m1').map((a) => a.tool)).toEqual(['get_hotel_info', 'reply_to_email']);
+  });
+
+  it('draft mode records "drafted" and does not send', async () => {
+    const { deps, gateway } = setup('draft', [
+      toolCall('reply_to_email', { body: 'Estimado cliente, con gusto le ayudamos.' }),
+      done,
+    ]);
+    const status = await processEmail(deps, makeEmail());
+    expect(status).toBe('drafted');
+    expect(gateway.called('createReplyDraft')).toBe(true);
+    expect(gateway.called('reply')).toBe(false);
+  });
+
+  it('dry-run records dry_run and touches nothing', async () => {
+    const { deps, gateway } = setup('dry-run', [
+      toolCall('reply_to_email', { body: 'Estimado cliente, con gusto le ayudamos.' }),
+      done,
+    ]);
+    expect(await processEmail(deps, makeEmail())).toBe('dry_run');
+    expect(gateway.calls.filter((c) => c.method !== 'getThread')).toHaveLength(0);
+  });
+
+  it('leaves the email unanswered when the booking is not found', async () => {
+    const { deps, gateway, store } = setup('auto', [
+      toolCall('confirm_or_check_booking', { locator: 'ZZZ999', guestName: 'Pérez' }),
+      toolCall('reply_to_email', { body: 'No encontramos su reserva.' }),
+      done,
+    ]);
+    const status = await processEmail(deps, makeEmail({ body: 'Confirmo mi reserva ZZZ999, Pérez' }));
+    expect(status).toBe('suppressed');
+    expect(gateway.called('reply')).toBe(false);
+    expect(store.statusOf('m1')?.reason).toContain('no encontrada');
+  });
+
+  it('escalates when the agent ends without replying or holding', async () => {
+    const { deps } = setup('auto', [done]);
+    expect(await processEmail(deps, makeEmail())).toBe('escalated');
+  });
+
+  it('retries on errors and escalates after maxAttempts', async () => {
+    const { deps, api } = setup('auto', [
+      toolCall('check_availability', { city: 'CARTAGENA', checkIn: '2026-12-15', nights: 2, rooms: [{ adults: 2 }] }),
+      toolCall('check_availability', { city: 'CARTAGENA', checkIn: '2026-12-15', nights: 2, rooms: [{ adults: 2 }] }),
+    ]);
+    api.failWith = new Error('API caída');
+    expect(await processEmail(deps, makeEmail())).toBe('error');
+    expect(await processEmail(deps, makeEmail())).toBe('escalated');
+  });
+
+  it('skips emails already processed', async () => {
+    const { deps, gateway } = setup('auto');
+    await processEmail(deps, makeEmail({ from: 'x@booking.com' }));
+    gateway.calls.length = 0;
+    expect(await processEmail(deps, makeEmail({ from: 'x@booking.com' }))).toBe('skipped');
+    expect(gateway.calls).toHaveLength(0);
+  });
+});
