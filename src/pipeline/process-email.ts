@@ -24,6 +24,8 @@ export interface PipelineDeps {
   maxIterations: number;
   maxAttempts: number;
   legalForwardTo: string;
+  /** Frenos de emergencia solo en modo auto. Si falta, se usan los valores por defecto. */
+  limits?: { repliesPerHour: number; repliesPerThreadPerDay: number };
   now: () => Date;
   log: (msg: string) => void;
 }
@@ -60,6 +62,23 @@ export async function processEmail(deps: PipelineDeps, email: InboundEmail): Pro
     if (stripQuoted(email.body).trim() === '') {
       deps.store.recordOutcome(ref, 'escalated', 'El correo no trae texto (posible adjunto o respuesta intercalada)');
       return 'escalated';
+    }
+
+    // Freno de emergencia: ante un bucle (p. ej. dos autorrespuestas contestándose) o un error masivo,
+    // se deja de responder sola y se pasa el correo a un humano.
+    if (deps.mode === 'auto') {
+      const limits = deps.limits ?? { repliesPerHour: 20, repliesPerThreadPerDay: 3 };
+      const now = deps.now().getTime();
+      const hourAgo = new Date(now - 3_600_000).toISOString();
+      const dayAgo = new Date(now - 86_400_000).toISOString();
+      if (deps.store.repliesSince(hourAgo) >= limits.repliesPerHour) {
+        deps.store.recordOutcome(ref, 'escalated', `Freno de emergencia: ya se enviaron ${limits.repliesPerHour} respuestas automáticas en la última hora`);
+        return 'escalated';
+      }
+      if (deps.store.repliesSince(dayAgo, email.threadId) >= limits.repliesPerThreadPerDay) {
+        deps.store.recordOutcome(ref, 'escalated', `Freno de emergencia: ya se enviaron ${limits.repliesPerThreadPerDay} respuestas automáticas en este hilo hoy`);
+        return 'escalated';
+      }
     }
 
     const thread = await deps.gateway.getThread(email.threadId);

@@ -102,6 +102,15 @@ export class Store {
     return 'error';
   }
 
+  /** Respuestas enviadas desde `sinceIso`; opcionalmente solo las de un hilo. Base de los frenos de emergencia. */
+  repliesSince(sinceIso: string, threadId?: string): number {
+    const sql = `SELECT COUNT(*) AS n FROM emails WHERE status = 'replied' AND updated_at >= ?${threadId ? ' AND thread_id = ?' : ''}`;
+    const row = (threadId
+      ? this.db.prepare(sql).get(sinceIso, threadId)
+      : this.db.prepare(sql).get(sinceIso)) as { n: number };
+    return row.n;
+  }
+
   logAction(emailId: string, tool: string, args: unknown, result: unknown): void {
     this.db
       .prepare('INSERT INTO actions (email_id, tool, args, result, at) VALUES (?, ?, ?, ?, ?)')
