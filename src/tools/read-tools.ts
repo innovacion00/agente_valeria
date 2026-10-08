@@ -130,16 +130,23 @@ export const paymentLinkTool = defineTool({
     const active = activeReservations(lookup.reservations);
     if (active.length === 0) return holdEmail(state, 'escalated', 'La reserva está cancelada: no se genera link de pago');
     const reservation = active[0];
-    const link = await deps.api.createPaymentLink({
-      hotel: lookup.hotel,
-      guestName: reservation.titular,
-      guestEmail: extractAddress(email.from),
-      guestPhone: args.guestPhone,
-      amount: args.amount,
-      checkIn: reservation.checkIn,
-      checkOut: reservation.checkOut,
-      reference: args.locator,
-    });
+    // En dry-run no hay efectos externos: el link se simula (crearlo deja un registro real en Autocore).
+    let link: { url: string; code: string };
+    if (deps.mode === 'dry-run') {
+      state.simulatedWrites.push('generate_payment_link');
+      link = { url: 'https://pago.simulado/dry-run', code: 'SIMULADO' };
+    } else {
+      link = await deps.api.createPaymentLink({
+        hotel: lookup.hotel,
+        guestName: reservation.titular,
+        guestEmail: extractAddress(email.from),
+        guestPhone: args.guestPhone,
+        amount: args.amount,
+        checkIn: reservation.checkIn,
+        checkOut: reservation.checkOut,
+        reference: args.locator,
+      });
+    }
     const summary = [
       `Link de pago: ${link.url}`,
       link.code ? `Código de pago: ${link.code}` : null,

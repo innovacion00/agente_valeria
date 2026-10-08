@@ -289,3 +289,28 @@ describe('check_availability: hoteles sin disponibilidad', () => {
     expect(r.hotelsWithoutAvailability).toEqual(['Windsor House']);
   });
 });
+
+describe('generate_payment_link: dry-run sin efectos externos', () => {
+  const args = JSON.stringify({ locator: 'CB236E3B9A', guestName: 'Perez', amount: 725000 });
+  const found = { found: true as const, hotel: 'MARINA' as const, reservations: [makeReservation()] };
+
+  it('simulates the link in dry-run and never calls Autocore', async () => {
+    const ctx = makeCtx({ mode: 'dry-run', email: makeEmail({ body: 'Envíenme el link por $725.000' }) });
+    ctx.api.booking = found;
+    const r = (await paymentLinkTool.execute(args, ctx)) as { success: boolean; summary: string };
+    expect(r.success).toBe(true);
+    expect(r.summary).toContain('https://pago.simulado/dry-run');
+    expect(ctx.api.calls).not.toContain('createPaymentLink');
+    expect(ctx.state.simulatedWrites).toContain('generate_payment_link');
+  });
+
+  it('creates the real link in draft and auto modes', async () => {
+    for (const mode of ['draft', 'auto'] as const) {
+      const ctx = makeCtx({ mode, email: makeEmail({ body: 'Envíenme el link por $725.000' }) });
+      ctx.api.booking = found;
+      await paymentLinkTool.execute(args, ctx);
+      expect(ctx.api.calls, mode).toContain('createPaymentLink');
+      expect(ctx.state.simulatedWrites, mode).not.toContain('generate_payment_link');
+    }
+  });
+});

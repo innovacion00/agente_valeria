@@ -22,7 +22,7 @@ Plan: `docs/superpowers/plans/2026-10-08-agente-correos-reservas.md`
 - `auto`: responde, marca como leído y ejecuta reservas y cancelaciones reales.
 
 Promoción recomendada: `dry-run` -> `draft` -> `auto`. Los correos registrados como `dry_run` se re-evalúan al cambiar de modo.
-Nota: el link de pago de una reserva existente se genera en los tres modos.
+Nota: el link de pago de una reserva existente se crea de verdad en `draft` y `auto`; en `dry-run` se simula (sin efectos en Autocore).
 
 ## Reglas de negocio importantes
 - **Cancelación automática** solo si: la solicitud es explícita, el código es de reserva directa (`CB` + 8 caracteres), el PMS confirma código + nombre, el estado es Garantizada o Confirmada, no hay pagos registrados y se cumple la política del hotel (`config/cancellation-policies.json`). Si algo falla, se escala a un humano. El PMS no informa la tarifa, así que se usa la regla por defecto del hotel; una tarifa no reembolsable no se detecta.
