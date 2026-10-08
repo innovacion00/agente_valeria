@@ -1,0 +1,58 @@
+import { describe, it, expect } from 'vitest';
+import { runAgent, AgentLimitError } from '../src/agent/agent';
+import { buildTools } from '../src/tools';
+import { FakeLlm, done, makeCtx, toolCall } from './helpers/fakes';
+
+describe('runAgent', () => {
+  it('executes tool calls then finishes', async () => {
+    const ctx = makeCtx({ mode: 'auto' });
+    const llm = new FakeLlm([
+      toolCall('get_hotel_info', { topic: 'parking', city: 'BOGOTA' }),
+      toolCall('reply_to_email', { body: 'Estimado cliente, el parqueadero es gratis.' }),
+      done,
+    ]);
+    const logged: string[] = [];
+    await runAgent({
+      llm, tools: buildTools(), ctx, systemPrompt: 'sys', userContent: 'hola', maxIterations: 5,
+      onToolCall: (name) => logged.push(name),
+    });
+    expect(logged).toEqual(['get_hotel_info', 'reply_to_email']);
+    expect(ctx.state.replied).toBe('sent');
+  });
+
+  it('feeds tool results back to the model', async () => {
+    const ctx = makeCtx();
+    const llm = new FakeLlm([toolCall('get_hotel_info', { topic: 'parking', city: 'BOGOTA' }), done]);
+    await runAgent({ llm, tools: buildTools(), ctx, systemPrompt: 's', userContent: 'u', maxIterations: 5 });
+    const second = llm.seen[1];
+    const toolMsg = second.find((m) => m.role === 'tool');
+    expect(toolMsg && 'content' in toolMsg && toolMsg.content).toContain('Madisson');
+  });
+
+  it('returns an error to the model for unknown tools', async () => {
+    const ctx = makeCtx();
+    const llm = new FakeLlm([toolCall('hack_the_planet', {}), done]);
+    await runAgent({ llm, tools: buildTools(), ctx, systemPrompt: 's', userContent: 'u', maxIterations: 5 });
+    const toolMsg = llm.seen[1].find((m) => m.role === 'tool');
+    expect(toolMsg && 'content' in toolMsg && toolMsg.content).toContain('no existe');
+  });
+
+  it('throws AgentLimitError when it never finishes', async () => {
+    const ctx = makeCtx();
+    const script = Array.from({ length: 3 }, () => toolCall('get_hotel_info', { topic: 'hotels' }));
+    await expect(
+      runAgent({ llm: new FakeLlm(script), tools: buildTools(), ctx, systemPrompt: 's', userContent: 'u', maxIterations: 3 }),
+    ).rejects.toBeInstanceOf(AgentLimitError);
+  });
+
+  it('propagates API failures from tools', async () => {
+    const ctx = makeCtx();
+    ctx.api.failWith = new Error('API caída');
+    const llm = new FakeLlm([
+      toolCall('check_availability', { city: 'CARTAGENA', checkIn: '2026-12-15', nights: 2, rooms: [{ adults: 2 }] }),
+    ]);
+    await expect(
+      runAgent({ llm, tools: buildTools(), ctx, systemPrompt: 's', userContent: 'u', maxIterations: 3 }),
+    ).rejects.toThrow('API caída');
+  });
+});
