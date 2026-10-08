@@ -16,7 +16,8 @@ export function defineTool<S extends z.ZodTypeAny>(def: {
   schema: S;
   run: (args: z.infer<S>, ctx: ToolContext) => Promise<unknown>;
 }): Tool {
-  const { $schema: _ignored, ...parameters } = zodToJsonSchema(def.schema, { target: 'openApi3' }) as Record<string, unknown>;
+  // JSON Schema draft-07: OpenAI exige números en exclusiveMinimum (openApi3 los emite como booleanos).
+  const { $schema: _ignored, ...parameters } = zodToJsonSchema(def.schema, { target: 'jsonSchema7' }) as Record<string, unknown>;
   return {
     name: def.name,
     description: def.description,
