@@ -21,3 +21,17 @@ export function stripQuoted(body: string): string {
   const idx = lines.findIndex((line) => QUOTE_MARKERS.some((re) => re.test(line.trim())));
   return (idx === -1 ? lines : lines.slice(0, idx)).join('\n').trim();
 }
+
+const BOILERPLATE_MARKERS: RegExp[] = [
+  /^(aviso|nota|advertencia)\s+(importante|legal|de confidencialidad)\b/i,
+  /^(disclaimer|confidencialidad|confidentiality notice)\b/i,
+  /^(este|the)\s+(mensaje|correo|e-?mail|message)\b.*(confidencial|destinatario|intended recipient)/i,
+  /^(por favor|please)\s+(considere|consider)\b.*(medio ambiente|environment)/i,
+];
+
+/** Corta los avisos legales y pies de correo que no son parte de lo que escribió la persona. */
+export function stripBoilerplate(body: string): string {
+  const lines = body.split(/\r?\n/);
+  const idx = lines.findIndex((line) => BOILERPLATE_MARKERS.some((re) => re.test(line.trim())));
+  return (idx === -1 ? lines : lines.slice(0, idx)).join('\n').trim();
+}

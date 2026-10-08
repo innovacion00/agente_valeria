@@ -1,5 +1,5 @@
 import type { InboundEmail } from '../types';
-import { extractAddress, normalize, stripQuoted } from './text';
+import { extractAddress, normalize, stripBoilerplate, stripQuoted } from './text';
 
 export type Decision =
   | { kind: 'forward_legal'; reason: string }
@@ -55,7 +55,7 @@ export function classify(email: InboundEmail): Decision {
   const address = extractAddress(email.from);
   const domain = address.split('@')[1] ?? '';
   const subject = normalize(email.subject);
-  const text = `${subject}\n${normalize(stripQuoted(email.body))}`;
+  const text = `${subject}\n${normalize(stripBoilerplate(stripQuoted(email.body)))}`;
 
   if (LEGAL_PATTERNS.some((re) => re.test(text))) {
     return { kind: 'forward_legal', reason: 'Tema legal (derecho de petición / tutela)' };

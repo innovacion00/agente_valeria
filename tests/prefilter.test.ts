@@ -84,3 +84,14 @@ describe('classify', () => {
     expect(classify(mail({ body })).kind).toBe('process');
   });
 });
+
+describe('classify: avisos legales de la firma', () => {
+  it('does not escalate because of the word "reclamos" inside an agency disclaimer', () => {
+    const body = 'Esta ok la distribución.\n\nAVISO IMPORTANTE:\nel pasajero realice sus reclamos a los prestadores directamente';
+    expect(classify(mail({ body })).kind).toBe('process');
+  });
+  it('still escalates a real complaint written by the person', () => {
+    const body = 'Tengo un reclamo sobre la estadía.\n\nAVISO IMPORTANTE:\nTexto legal';
+    expect(classify(mail({ body })).kind).toBe('escalate');
+  });
+});

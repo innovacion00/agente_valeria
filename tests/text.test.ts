@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { normalize, extractAddress, stripQuoted } from '../src/filters/text';
+import { normalize, extractAddress, stripBoilerplate, stripQuoted } from '../src/filters/text';
 
 describe('normalize', () => {
   it('lowercases and strips accents', () => {
@@ -32,5 +32,18 @@ describe('stripQuoted', () => {
   });
   it('returns body unchanged when no quote', () => {
     expect(stripQuoted('Solo esto')).toBe('Solo esto');
+  });
+});
+
+describe('stripBoilerplate', () => {
+  it('cuts legal notices and keeps what the person wrote', () => {
+    const body = 'Todo ok, gracias.\n\nAVISO IMPORTANTE:\nel pasajero realice sus reclamos a los prestadores';
+    expect(stripBoilerplate(body)).toBe('Todo ok, gracias.');
+  });
+  it('cuts confidentiality footers', () => {
+    expect(stripBoilerplate('Hola\nEste mensaje es confidencial y para uso del destinatario')).toBe('Hola');
+  });
+  it('leaves normal bodies untouched', () => {
+    expect(stripBoilerplate('Solo esto')).toBe('Solo esto');
   });
 });
