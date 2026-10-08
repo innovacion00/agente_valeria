@@ -14,9 +14,11 @@ export class Outbox {
     switch (this.mode) {
       case 'auto':
         await this.gateway.reply(email, body);
+        this.log(`[auto] respuesta ENVIADA a ${email.from} (${email.subject}):\n${body}`);
         return 'sent';
       case 'draft':
         await this.gateway.createReplyDraft(email, body);
+        this.log(`[draft] borrador creado para ${email.from} (${email.subject}):\n${body}`);
         return 'drafted';
       case 'dry-run':
         this.log(`[dry-run] respondería a ${email.from} (${email.subject}):\n${body}`);
@@ -28,9 +30,11 @@ export class Outbox {
     switch (this.mode) {
       case 'auto':
         await this.gateway.forward(email, to);
+        this.log(`[auto] correo REENVIADO a ${to}: "${email.subject}" de ${email.from}`);
         return 'sent';
       case 'draft':
         await this.gateway.createForwardDraft(email, to);
+        this.log(`[draft] borrador de reenvío creado para ${to}: "${email.subject}"`);
         return 'drafted';
       case 'dry-run':
         this.log(`[dry-run] reenviaría "${email.subject}" a ${to}`);
