@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { evaluateCancellation } from '../config/cancellation';
 import { HOTEL_IDS, HOTELS } from '../knowledge/hotels';
+import { GROUP_ROOM_THRESHOLD } from '../filters/rooms';
 import { holdEmail } from './context';
 import { defineTool } from './define';
 import { locatorSchema } from './schemas';
@@ -43,6 +44,9 @@ export const createBookingTool = defineTool({
     quotedPrice: z.number().positive(),
   }),
   run: async (args, { deps, thread, state }) => {
+    if (args.rooms.length >= GROUP_ROOM_THRESHOLD) {
+      return holdEmail(state, 'escalated', `Reserva grupal de ${args.rooms.length} habitaciones: la gestiona una persona`);
+    }
     if (!threadMentionsPrice(thread, args.quotedPrice)) {
       return {
         success: false,

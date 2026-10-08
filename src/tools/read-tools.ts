@@ -3,6 +3,7 @@ import { HOTEL_IDS, HOTELS, type City } from '../knowledge/hotels';
 import { bankInstructions } from '../knowledge/banks';
 import { eventsContact, eventsContactForCity, parkingInfo } from '../knowledge/info';
 import { extractAddress } from '../filters/text';
+import { GROUP_ROOM_THRESHOLD } from '../filters/rooms';
 import { holdEmail } from './context';
 import { defineTool } from './define';
 import { locatorSchema } from './schemas';
@@ -33,7 +34,10 @@ export const checkAvailabilityTool = defineTool({
       .min(1),
     plan: planEnum.optional(),
   }),
-  run: async (rawArgs, { deps, email, thread }) => {
+  run: async (rawArgs, { deps, email, thread, state }) => {
+    if (rawArgs.rooms.length >= GROUP_ROOM_THRESHOLD) {
+      return holdEmail(state, 'escalated', `Reserva grupal de ${rawArgs.rooms.length} habitaciones: la gestiona una persona`);
+    }
     // Regla de negocio: solo se cotizan Media Pensión o Pensión Completa si el cliente las mencionó.
     let planIgnored = false;
     const args = { ...rawArgs };

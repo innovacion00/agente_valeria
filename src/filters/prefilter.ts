@@ -1,4 +1,5 @@
 import type { InboundEmail } from '../types';
+import { GROUP_ROOM_THRESHOLD, requestedRoomCount } from './rooms';
 import { extractAddress, normalize, stripBoilerplate, stripQuoted } from './text';
 
 export type Decision =
@@ -169,6 +170,10 @@ export function classify(email: InboundEmail): Decision {
   }
   if (email.automation === 'bulk') {
     return { kind: 'escalate', reason: 'Boletín o envío masivo (cabeceras de lista), sin usar el modelo' };
+  }
+  const rooms = requestedRoomCount(`${email.subject}\n${stripBoilerplate(stripQuoted(email.body))}`);
+  if (rooms !== null && rooms >= GROUP_ROOM_THRESHOLD) {
+    return { kind: 'escalate', reason: `Reserva grupal: el correo pide ${rooms} habitaciones (desde ${GROUP_ROOM_THRESHOLD} la gestiona una persona)` };
   }
   for (const rule of ESCALATION_RULES) {
     const hit = rule.keywords.find((k) => text.includes(k));
