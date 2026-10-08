@@ -53,6 +53,7 @@ export async function runAgent(opts: RunAgentOptions): Promise<void> {
   const executed = new Set<string>();
   const callCounts = new Map<string, number>();
   const removed = new Set<string>();
+  let nudged = false;
 
   for (let i = 0; i < opts.maxIterations; i++) {
     const offered = opts.tools.filter((t) => !removed.has(t.name));
@@ -60,6 +61,7 @@ export async function runAgent(opts: RunAgentOptions): Promise<void> {
     messages.push(reply);
     if (!reply.tool_calls?.length) return;
 
+    let blockedThisTurn = false;
     for (const call of reply.tool_calls) {
       const tool = byName.get(call.function.name);
       const signature = `${call.function.name}:${call.function.arguments}`;
@@ -68,11 +70,13 @@ export async function runAgent(opts: RunAgentOptions): Promise<void> {
         result = { error: `La herramienta "${call.function.name}" no existe` };
       } else if (executed.has(signature)) {
         // Evita bucles: el modelo repite la misma consulta en vez de responder.
+        blockedThisTurn = true;
         result = {
           error:
             'Ya hiciste exactamente esta misma llamada y ya tienes su resultado. No la repitas: usa esa información y responde con reply_to_email, o usa escalate_to_human si no puedes resolverlo.',
         };
       } else if (removed.has(call.function.name)) {
+        blockedThisTurn = true;
         result = {
           error: `Ya usaste ${call.function.name} las veces permitidas. Con la información que tienes, responde con reply_to_email o usa escalate_to_human.`,
         };
@@ -94,6 +98,15 @@ export async function runAgent(opts: RunAgentOptions): Promise<void> {
       messages.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(result) });
     }
     if (opts.shouldStop?.()) return;
+    // Si el modelo chocó con un bloqueo (consulta repetida o herramienta agotada), se le ordena responder ya.
+    if (!nudged && blockedThisTurn) {
+      nudged = true;
+      messages.push({
+        role: 'user',
+        content:
+          'Ya tienes toda la información disponible. Redacta AHORA la respuesta final con reply_to_email (o usa escalate_to_human si no puedes resolverlo). No llames más herramientas de consulta.',
+      });
+    }
   }
   throw new AgentLimitError(opts.maxIterations);
 }

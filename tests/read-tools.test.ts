@@ -249,3 +249,31 @@ describe('check_availability: planes de alimentación solo si el cliente los pid
     expect(r.planShown).toBe('PENSION_COMPLETA');
   });
 });
+
+describe('check_availability: hoteles sin disponibilidad', () => {
+  const args = JSON.stringify({ city: 'BOGOTA', checkIn: '2026-12-15', nights: 2, rooms: [{ adults: 2 }] });
+
+  it('lists the city hotels that returned no availability so the model stops chasing them', async () => {
+    const ctx = makeCtx();
+    ctx.api.availability = { options: [makeOption({ hotel: 'WINDSOR' })] };
+    const r = (await checkAvailabilityTool.execute(args, ctx)) as { hotelsWithoutAvailability: string[] };
+    expect(r.hotelsWithoutAvailability).toEqual(['Madisson Inn']);
+  });
+
+  it('is empty when every hotel of the city has availability', async () => {
+    const ctx = makeCtx();
+    ctx.api.availability = { options: [makeOption({ hotel: 'WINDSOR' }), makeOption({ hotel: 'MADISSON' })] };
+    const r = (await checkAvailabilityTool.execute(args, ctx)) as { hotelsWithoutAvailability: string[] };
+    expect(r.hotelsWithoutAvailability).toEqual([]);
+  });
+
+  it('respects the hotel filter and reports a filtered hotel with no availability', async () => {
+    const ctx = makeCtx();
+    ctx.api.availability = { options: [] };
+    const r = (await checkAvailabilityTool.execute(
+      JSON.stringify({ city: 'BOGOTA', hotel: 'MADISSON', checkIn: '2026-12-15', nights: 2, rooms: [{ adults: 2 }] }),
+      ctx,
+    )) as { hotelsWithoutAvailability: string[] };
+    expect(r.hotelsWithoutAvailability).toEqual(['Madisson Inn']);
+  });
+});

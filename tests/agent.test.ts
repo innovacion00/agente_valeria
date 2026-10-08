@@ -147,3 +147,26 @@ describe('runAgent: shouldStop y límites de llamadas', () => {
     expect(results[3]).toMatchObject({ error: expect.stringContaining('las veces permitidas') });
   });
 });
+
+describe('runAgent: empujón para responder tras un bloqueo', () => {
+  it('adds a direct instruction to reply once, after the model hits a blocked call', async () => {
+    const ctx = makeCtx();
+    const same = { topic: 'hotels', city: 'BOGOTA' };
+    const llm = new FakeLlm([
+      toolCall('get_hotel_info', same),
+      toolCall('get_hotel_info', same), // repetida: se bloquea y se activa el empujón
+      done,
+    ]);
+    await runAgent({ llm, tools: buildTools(), ctx, systemPrompt: 's', userContent: 'u', maxIterations: 6 });
+    const lastTurn = llm.seen[2];
+    const nudges = lastTurn.filter((m) => m.role === 'user' && m.content.includes('Redacta AHORA la respuesta final'));
+    expect(nudges).toHaveLength(1);
+  });
+
+  it('does not nudge when nothing was blocked', async () => {
+    const ctx = makeCtx();
+    const llm = new FakeLlm([toolCall('get_hotel_info', { topic: 'hotels' }), done]);
+    await runAgent({ llm, tools: buildTools(), ctx, systemPrompt: 's', userContent: 'u', maxIterations: 6 });
+    expect(llm.seen[1].some((m) => m.role === 'user' && m.content.includes('Redacta AHORA'))).toBe(false);
+  });
+});

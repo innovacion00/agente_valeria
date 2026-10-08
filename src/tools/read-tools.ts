@@ -21,7 +21,8 @@ export const checkAvailabilityTool = defineTool({
     'Cada elemento de rooms es UNA habitación y cada opción devuelta indica a qué habitación (roomIndex) corresponde. ' +
     'Los precios son el total de la estadía por habitación. Solo Aixo Suites, Axis Inn, Windsor House, Madisson Inn y Sansiraka ' +
     'tienen planes distintos a Solo Desayuno. Sin plan indicado devuelve solo Solo Desayuno e informa en otherPlansAvailableByHotel qué otros planes existen; ' +
-    'para cotizar Media Pensión o Pensión Completa vuelve a consultar con el parámetro plan. Guarda roomId y rateId: se necesitan para reservar.',
+    'para cotizar Media Pensión o Pensión Completa vuelve a consultar con el parámetro plan. Guarda roomId y rateId: se necesitan para reservar. ' +
+    'hotelsWithoutAvailability lista los hoteles de la ciudad sin disponibilidad: no los vuelvas a consultar, solo menciónalo.',
   schema: z.object({
     city: cityEnum,
     hotel: hotelEnum.optional(),
@@ -59,9 +60,15 @@ export const checkAvailabilityTool = defineTool({
         otherPlansByHotel[name] = [...new Set([...(otherPlansByHotel[name] ?? []), o.plan])];
       }
     }
+    // Cerrar el tema: el modelo tiende a insistir en hoteles que simplemente no tienen disponibilidad.
+    const withAvailability = new Set(available.map((o) => o.hotel));
+    const hotelsWithoutAvailability = Object.values(HOTELS)
+      .filter((h) => h.city === args.city && (!args.hotel || h.id === args.hotel) && !withAvailability.has(h.id))
+      .map((h) => h.name);
     return {
       checkIn: args.checkIn,
       nights: args.nights,
+      hotelsWithoutAvailability,
       planShown,
       ...(planIgnored
         ? { note: 'El cliente no pidió un plan de alimentación: se muestra solo Solo Desayuno. No vuelvas a consultar otros planes; avisa que existen bajo solicitud.' }
