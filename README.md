@@ -5,18 +5,30 @@ Plan: `docs/superpowers/plans/2026-10-08-agente-correos-reservas.md`
 
 ## Puesta en marcha
 1. `npm install`
-2. Copia `.env.example` a `.env` y complétalo. Obtén `GMAIL_REFRESH_TOKEN` con `npm run token`.
+2. Copia `.env.example` a `.env` y complétalo (`OPENAI_API_KEY`, credenciales de Gmail y de Autocore). Obtén `GMAIL_REFRESH_TOKEN` con `npm run token`.
 3. Copia `config/signature.example.txt` a `config/signature.txt` (firma real).
-4. Copia `config/cancellation-policies.example.json` a `config/cancellation-policies.json` (políticas reales por hotel y tarifa).
+4. Copia `config/cancellation-policies.example.json` a `config/cancellation-policies.json` (política real por hotel).
 5. `npm test` y `npm run typecheck`.
-6. `npm start` (requiere el adaptador HTTP de la API de reservas, pendiente del Swagger).
+6. `npx tsx scripts/smoke-api.ts` verifica en vivo, solo lectura, la API de GEH.
+7. `npm start`.
+
+## APIs que usa
+- API de GEH (`https://webhook.gehsuitesapps.com`, Swagger en `/api-docs`, copia en `api-spec/openapi.json`): disponibilidad por ciudad, crear reserva, link de pago y consulta en el PMS.
+- Autocore (`DELETE /v2/bookings/chatbot/{CB...}`): cancelación. Requiere `AUTOCORE_ACCESS_KEY` y `AUTOCORE_SECRET_KEY`.
 
 ## Modos (`MODE`)
-- `dry-run` (por defecto): lee y razona, pero no envía, no crea borradores, no marca como leído y no crea/cancela reservas.
+- `dry-run` (por defecto): lee y razona, pero no envía, no crea borradores, no marca como leído y no crea ni cancela reservas.
 - `draft`: deja la respuesta como borrador en Gmail; reservas y cancelaciones se simulan (el borrador lleva un aviso).
-- `auto`: responde, marca como leído y ejecuta reservas/cancelaciones reales.
+- `auto`: responde, marca como leído y ejecuta reservas y cancelaciones reales.
 
 Promoción recomendada: `dry-run` -> `draft` -> `auto`. Los correos registrados como `dry_run` se re-evalúan al cambiar de modo.
+Nota: el link de pago de una reserva existente se genera en los tres modos.
+
+## Reglas de negocio importantes
+- **Cancelación automática** solo si: la solicitud es explícita, el código es de reserva directa (`CB` + 8 caracteres), el PMS confirma código + nombre, el estado es Garantizada o Confirmada, no hay pagos registrados y se cumple la política del hotel (`config/cancellation-policies.json`). Si algo falla, se escala a un humano. El PMS no informa la tarifa, así que se usa la regla por defecto del hotel; una tarifa no reembolsable no se detecta.
+- **Link de pago** para una reserva existente: el monto debe venir en el correo del cliente (o en el hilo); si no, el agente lo pregunta.
+- **Hoteles excluidos**: Bocagrande, El Marqués, Patio Corao, Zulita y Hotel 1525. Se filtran de las cotizaciones y, si el cliente los pide, el correo se escala.
+- **Planes**: el sufijo de la tarifa define el plan (`Neto` = Solo Desayuno, `PA` = Pensión Completa, `PAM` = Media Pensión).
 
 ## Auditoría
 `npm run audit` lista los últimos 30 correos procesados con su estado y motivo.

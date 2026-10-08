@@ -13,8 +13,10 @@ const schema = z.object({
   GMAIL_CLIENT_ID: z.string().min(1),
   GMAIL_CLIENT_SECRET: z.string().min(1),
   GMAIL_REFRESH_TOKEN: z.string().min(1),
-  BOOKING_API_BASE_URL: z.string().url(),
-  BOOKING_API_TOKEN: z.string().min(1),
+  GEH_API_BASE_URL: z.string().url().default('https://webhook.gehsuitesapps.com'),
+  AUTOCORE_BASE_URL: z.string().url().default('https://api.autocore.pro'),
+  AUTOCORE_ACCESS_KEY: z.string().min(1),
+  AUTOCORE_SECRET_KEY: z.string().min(1),
 });
 
 export type Env = z.infer<typeof schema>;

@@ -4,7 +4,11 @@ import type {
   BookingApi,
   BookingLookup,
   CreatedBooking,
+  NewBooking,
   PaymentLink,
+  PaymentLinkRequest,
+  PmsReservation,
+  RoomOption,
 } from '../../src/api/booking-api';
 import type { CancellationPolicies } from '../../src/config/cancellation';
 import type { MailGateway } from '../../src/gmail/gateway';
@@ -64,10 +68,12 @@ export class FakeBookingApi implements BookingApi {
   calls: string[] = [];
   failWith?: Error;
   availability: AvailabilityResult = { options: [] };
-  booking: BookingLookup = { success: false };
-  payment: PaymentLink | null = null;
+  booking: BookingLookup = { found: false };
+  paymentLink: PaymentLink = { url: 'https://pay/x', code: 'x' };
   cancelResult = { cancelled: true, message: 'Reserva cancelada' };
-  created: CreatedBooking = { locator: 'LOC123', formattedDetails: 'Reserva LOC123 creada' };
+  created: CreatedBooking = { locator: 'CB3E9AE80E', message: 'ok' };
+  lastPaymentRequest?: PaymentLinkRequest;
+  lastBooking?: NewBooking;
 
   private hit(name: string) {
     this.calls.push(name);
@@ -81,18 +87,55 @@ export class FakeBookingApi implements BookingApi {
     this.hit('getBooking');
     return this.booking;
   }
-  async createBooking(..._args: Parameters<BookingApi['createBooking']>) {
+  async createBooking(b: NewBooking) {
     this.hit('createBooking');
+    this.lastBooking = b;
     return this.created;
   }
-  async createPaymentLink(..._args: Parameters<BookingApi['createPaymentLink']>) {
+  async createPaymentLink(r: PaymentLinkRequest) {
     this.hit('createPaymentLink');
-    return this.payment;
+    this.lastPaymentRequest = r;
+    return this.paymentLink;
   }
   async cancelBooking(..._args: Parameters<BookingApi['cancelBooking']>) {
     this.hit('cancelBooking');
     return this.cancelResult;
   }
+}
+
+export function makeOption(over: Partial<RoomOption> = {}): RoomOption {
+  return {
+    hotel: 'AZUAN',
+    roomIndex: 0,
+    roomId: '83528',
+    roomName: 'Habitacion Doble Standard',
+    unitsAvailable: 3,
+    plan: 'SOLO_DESAYUNO',
+    rateId: '99093',
+    refundable: 'full',
+    cancellationPolicy: 'The guest can cancel free of charge until the day of arrival.',
+    priceBeforeTax: 452000,
+    priceFinal: 538000,
+    ...over,
+  };
+}
+
+export function makeReservation(over: Partial<PmsReservation> = {}): PmsReservation {
+  return {
+    code: 'CB236E3B9A',
+    locator: '',
+    titular: 'JUAN PEREZ GOMEZ',
+    status: 'GARANTIZADA',
+    cancelled: false,
+    checkIn: '2026-12-15',
+    checkOut: '2026-12-17',
+    channel: 'DIRECTO RESERVAS',
+    price: 0,
+    prepaid: 0,
+    guestPaid: 0,
+    agreements: '',
+    ...over,
+  };
 }
 
 export const POLICIES: CancellationPolicies = {

@@ -16,74 +16,93 @@ export interface AvailabilityQuery {
   plan?: PlanId;
 }
 
+export type Refundable = 'full' | 'partial' | 'none';
+
 export interface RoomOption {
   hotel: HotelId;
-  roomType: string;
+  /** Índice de la habitación solicitada (posición en `rooms`) a la que corresponde esta opción. */
+  roomIndex: number;
+  roomId: string;
+  roomName: string;
   unitsAvailable: number;
   plan: PlanId;
-  rateCode: string;
+  rateId: string;
+  refundable: Refundable;
+  cancellationPolicy: string;
+  /** Totales de la estadía para ESA habitación. */
   priceBeforeTax: number;
   priceFinal: number;
   priceUsd?: number;
-  refundable: boolean;
-  cancellationText: string;
 }
 
 export interface AvailabilityResult {
   options: RoomOption[];
 }
 
-export interface BookingDetails {
+export interface PmsReservation {
+  code: string;
   locator: string;
-  hotel: HotelId;
-  guestName: string;
+  titular: string;
   status: string;
+  cancelled: boolean;
   checkIn: string; // YYYY-MM-DD
-  checkOut: string;
-  rateCode: string;
-  totalPrice: number;
-  deposit: number;
-  formattedDetails: string;
+  checkOut: string; // YYYY-MM-DD
+  channel: string;
+  price: number;
+  prepaid: number;
+  guestPaid: number;
+  agreements: string;
 }
 
-export type BookingLookup = { success: true; booking: BookingDetails } | { success: false };
+export type BookingLookup =
+  | { found: false }
+  | { found: true; hotel: HotelId; reservations: PmsReservation[] };
+
+export interface BookingRoom {
+  roomId: string;
+  rateId: string;
+  adults: number;
+  childrenAges: number[];
+}
 
 export interface NewBooking {
   hotel: HotelId;
-  roomType: string;
-  rateCode: string;
-  plan: PlanId;
   checkIn: string;
   nights: number;
-  rooms: RoomLayout[];
-  guest: { name: string; email: string; phone: string };
-  quotedPrice: number;
+  rooms: BookingRoom[];
+  guest: { firstName: string; lastName: string; email: string; phone: string };
+  /** Si es true, Autocore envía el link de pago al correo del huésped. */
+  sendLink: boolean;
+  notes?: string;
 }
 
 export interface CreatedBooking {
+  /** Identificador de la reserva (chatbot_id de Autocore, ej. CB3E9AE80E). */
   locator: string;
-  formattedDetails: string;
+  message: string;
+}
+
+export interface PaymentLinkRequest {
+  hotel: HotelId;
+  guestName: string;
+  guestEmail: string;
+  guestPhone?: string;
+  amount: number;
+  checkIn: string;
+  checkOut: string;
+  reference: string;
 }
 
 export interface PaymentLink {
   url: string;
-  paymentCode: string;
-  amount: number;
-  /** Texto listo para enviar al cliente; se incluye sin modificar en la respuesta. */
-  summary: string;
+  code: string;
 }
 
 export interface BookingApi {
   checkAvailability(query: AvailabilityQuery): Promise<AvailabilityResult>;
+  /** Busca la reserva en el PMS (sin hotel, busca en todos). Lanza si el PMS no responde. */
   getBooking(query: { locator: string; guestName: string; hotel?: HotelId }): Promise<BookingLookup>;
   createBooking(booking: NewBooking): Promise<CreatedBooking>;
-  /** Devuelve null si la reserva no existe. */
-  createPaymentLink(query: {
-    locator: string;
-    guestName: string;
-    guestEmail: string;
-    guestPhone?: string;
-    hotel?: HotelId;
-  }): Promise<PaymentLink | null>;
-  cancelBooking(query: { locator: string; hotel: HotelId }): Promise<{ cancelled: boolean; message: string }>;
+  createPaymentLink(request: PaymentLinkRequest): Promise<PaymentLink>;
+  cancelBooking(query: { locator: string }): Promise<{ cancelled: boolean; message: string }>;
 }

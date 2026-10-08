@@ -132,3 +132,14 @@ Cada correo se registra con su decisión (ignorado, escalado, reenviado, respond
 - Archivo de políticas de cancelación por hotel y tarifa.
 - Firma estándar de correo (`EMAIL_SIGNATURE`).
 - Credenciales OAuth de Gmail para reservas@gehsuites.com y clave de OpenAI.
+
+## Actualización (2026-10-08): ajustes tras integrar la API real
+
+El Swagger real (`api-spec/openapi.json`) cambió varias decisiones del diseño original:
+
+- **API de reservas**: 7 endpoints en `https://webhook.gehsuitesapps.com`, sin autenticación. Disponibilidad siempre por ciudad (`/api/availability/city`), crear reserva (`/api/booking`), link de pago (`/api/availability/payment-link`) y consulta en el PMS (`/api/pms/buscar-reserva`). Hay dos catálogos de IDs de hotel (RoomCloud y Autocore), ambos en `src/knowledge/hotels.ts`.
+- **Cancelación**: la API no la ofrece; se usa `DELETE https://api.autocore.pro/v2/bookings/chatbot/{CB...}` con `access_key` y `secret_key`. Solo para códigos de reserva directa `CB` + 8 caracteres. La verificación de identidad, el estado y los pagos salen del PMS. La política es por hotel (el PMS no devuelve la tarifa).
+- **Link de pago**: el monto lo indica el cliente en el correo; si falta, el agente lo pregunta. El resto de datos (titular, fechas, hotel) sale del PMS.
+- **Reserva nueva**: usa `roomId` y `rateId` de la disponibilidad, revalida habitación y precio antes de crear y pide a Autocore enviar el link de pago al huésped (`send_link`).
+- **Planes**: no hay campo; el sufijo de la tarifa lo indica (`Neto` = Solo Desayuno, `PA` = Pensión Completa, `PAM` = Media Pensión).
+- **Hoteles excluidos del agente**: Bocagrande, El Marqués, Patio Corao, Zulita y Hotel 1525. Boquilla Suites (Cartagena) y Playa Salguero (Santa Marta) sí se atienden, con las cuentas bancarias actualizadas.

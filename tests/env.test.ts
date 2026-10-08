@@ -6,8 +6,8 @@ const base = {
   GMAIL_CLIENT_ID: 'id',
   GMAIL_CLIENT_SECRET: 'secret',
   GMAIL_REFRESH_TOKEN: 'refresh',
-  BOOKING_API_BASE_URL: 'https://api.example.com',
-  BOOKING_API_TOKEN: 'tok',
+  AUTOCORE_ACCESS_KEY: 'ak',
+  AUTOCORE_SECRET_KEY: 'sk',
 };
 
 describe('loadEnv', () => {
@@ -18,6 +18,8 @@ describe('loadEnv', () => {
     expect(env.MAX_EMAIL_ATTEMPTS).toBe(3);
     expect(env.MAILBOX_ADDRESS).toBe('reservas@gehsuites.com');
     expect(env.LEGAL_FORWARD_TO).toBe('alejandrodussan@gmail.com');
+    expect(env.GEH_API_BASE_URL).toBe('https://webhook.gehsuitesapps.com');
+    expect(env.AUTOCORE_BASE_URL).toBe('https://api.autocore.pro');
   });
 
   it('accepts explicit mode', () => {
@@ -30,5 +32,6 @@ describe('loadEnv', () => {
 
   it('rejects missing credentials', () => {
     expect(() => loadEnv({ ...base, OPENAI_API_KEY: undefined })).toThrow();
+    expect(() => loadEnv({ ...base, AUTOCORE_SECRET_KEY: undefined })).toThrow();
   });
 });

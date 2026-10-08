@@ -1,29 +1,44 @@
 import { z } from 'zod';
 import { evaluateCancellation } from '../config/cancellation';
-import { HOTEL_IDS } from '../knowledge/hotels';
+import { HOTEL_IDS, HOTELS } from '../knowledge/hotels';
 import { holdEmail } from './context';
 import { defineTool } from './define';
+import { activeReservations, cop } from './format';
 import { finalizeBody, stripEmoji, threadMentionsPrice } from './guards';
 
 const hotelEnum = z.enum(HOTEL_IDS);
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Formato YYYY-MM-DD');
 
+/** Solo las reservas creadas por este canal (chatbot de Autocore) se cancelan automáticamente. */
+const CHATBOT_LOCATOR = /^CB[0-9A-F]{8}$/i;
+const CANCELLABLE_STATUSES = ['garantizada', 'confirmada'];
+
 export const createBookingTool = defineTool({
   name: 'create_booking',
   description:
-    'Crea una reserva nueva. SOLO después de haber enviado una cotización en este hilo con ese precio exacto y con todos los datos del huésped ' +
-    '(nombre completo, email, teléfono). quotedPrice es el precio final (con IVA) ya cotizado.',
+    'Crea una reserva nueva (queda pendiente de pago y el sistema envía el link de pago al correo del huésped). SOLO después de haber enviado ' +
+    'una cotización en este hilo con ese precio exacto y con todos los datos del huésped. Usa roomId y rateId de check_availability. ' +
+    'quotedPrice es el TOTAL final (con IVA) en COP de todas las habitaciones, tal como se cotizó.',
   schema: z.object({
     hotel: hotelEnum,
-    roomType: z.string().min(1),
-    rateCode: z.string().min(1),
-    plan: z.enum(['SOLO_DESAYUNO', 'MEDIA_PENSION', 'PENSION_COMPLETA']),
     checkIn: date,
     nights: z.number().int().min(1).max(60),
     rooms: z
-      .array(z.object({ adults: z.number().int().min(1), childrenAges: z.array(z.number().int().min(0).max(17)).default([]) }))
+      .array(
+        z.object({
+          roomId: z.string().min(1),
+          rateId: z.string().min(1),
+          adults: z.number().int().min(1),
+          childrenAges: z.array(z.number().int().min(0).max(17)).default([]),
+        }),
+      )
       .min(1),
-    guest: z.object({ name: z.string().min(3), email: z.string().email(), phone: z.string().min(7) }),
+    guest: z.object({
+      firstName: z.string().min(2),
+      lastName: z.string().min(2),
+      email: z.string().email(),
+      phone: z.string().min(7),
+    }),
     quotedPrice: z.number().positive(),
   }),
   run: async (args, { deps, thread, state }) => {
@@ -33,24 +48,63 @@ export const createBookingTool = defineTool({
         error: 'Ese precio no fue cotizado antes en este hilo. Cotiza primero con check_availability, envía la cotización y espera la confirmación del cliente.',
       };
     }
-    const booking = {
-      ...args,
-      rooms: args.rooms.map((r) => ({ adults: r.adults, childrenAges: r.childrenAges ?? [] })),
-    };
+    const rooms = args.rooms.map((r) => ({ ...r, childrenAges: r.childrenAges ?? [] }));
+
+    // Revalida habitación, tarifa y precio contra la disponibilidad vigente.
+    const availability = await deps.api.checkAvailability({
+      city: HOTELS[args.hotel].city,
+      hotel: args.hotel,
+      checkIn: args.checkIn,
+      nights: args.nights,
+      rooms: rooms.map((r) => ({ adults: r.adults, childrenAges: r.childrenAges })),
+    });
+    let total = 0;
+    for (const [index, room] of rooms.entries()) {
+      const option = availability.options.find(
+        (o) => o.roomIndex === index && o.roomId === room.roomId && o.rateId === room.rateId,
+      );
+      if (!option) {
+        return {
+          success: false,
+          error: `La habitación ${room.roomId} con la tarifa ${room.rateId} ya no está disponible para la habitación ${index + 1}. Vuelve a consultar disponibilidad.`,
+        };
+      }
+      total += option.priceFinal;
+    }
+    if (Math.round(total) !== Math.round(args.quotedPrice)) {
+      return {
+        success: false,
+        error: `El precio vigente es ${cop(total)}, distinto al cotizado (${cop(args.quotedPrice)}). Informa al cliente antes de reservar.`,
+      };
+    }
+
     if (deps.mode !== 'auto') {
       state.simulatedWrites.push('create_booking');
       return { success: true, simulated: true, locator: 'SIMULADO', message: 'SIMULADO: no se creó ninguna reserva real (modo sin ejecución).' };
     }
-    const created = await deps.api.createBooking(booking);
-    return { success: true, locator: created.locator, formattedDetails: created.formattedDetails };
+    const created = await deps.api.createBooking({
+      hotel: args.hotel,
+      checkIn: args.checkIn,
+      nights: args.nights,
+      rooms,
+      guest: args.guest,
+      sendLink: true,
+    });
+    return {
+      success: true,
+      locator: created.locator,
+      message: created.message,
+      note: 'La reserva queda pendiente de pago. El sistema envía el link de pago al correo del huésped.',
+    };
   },
 });
 
 export const cancelBookingTool = defineTool({
   name: 'cancel_booking',
   description:
-    'Cancela una reserva SOLO si el cliente lo pide de forma explícita e inequívoca. Verifica identidad (código + nombre) y la política de cancelación; ' +
-    'si algo no se cumple, el correo se retiene para un humano y NO debes responder. Si la solicitud es ambigua, usa escalate_to_human.',
+    'Cancela una reserva SOLO si el cliente lo pide de forma explícita e inequívoca. Verifica identidad en el PMS (código + nombre), que la reserva ' +
+    'sea cancelable y la política de cancelación; si algo no se cumple, el correo se retiene para un humano y NO debes responder. ' +
+    'Si la solicitud es ambigua, usa escalate_to_human.',
   schema: z.object({
     locator: z.string().min(3),
     guestName: z.string().min(2),
@@ -59,22 +113,36 @@ export const cancelBookingTool = defineTool({
   }),
   run: async (args, { deps, state }) => {
     if (!args.explicitRequest) return holdEmail(state, 'escalated', 'Solicitud de cancelación no explícita');
-    const lookup = await deps.api.getBooking({ locator: args.locator, guestName: args.guestName, hotel: args.hotel });
-    if (!lookup.success) return holdEmail(state, 'escalated', 'No se pudo verificar la reserva/titular para cancelar');
-    const { booking } = lookup;
+    if (!CHATBOT_LOCATOR.test(args.locator.trim())) {
+      return holdEmail(state, 'escalated', 'El localizador no es de una reserva directa (CB…): la cancelación es manual');
+    }
+    const lookup = await deps.api.getBooking({ locator: args.locator.trim(), guestName: args.guestName, hotel: args.hotel });
+    if (!lookup.found) return holdEmail(state, 'escalated', 'No se pudo verificar la reserva/titular para cancelar');
+
+    const active = activeReservations(lookup.reservations);
+    if (active.length === 0) return holdEmail(state, 'escalated', 'La reserva ya figura cancelada en el PMS');
+    if (active.some((r) => !CANCELLABLE_STATUSES.includes(r.status.toLowerCase()))) {
+      return holdEmail(state, 'escalated', `Estado de la reserva no permite cancelación automática: ${active.map((r) => r.status).join(', ')}`);
+    }
+    if (active.some((r) => r.guestPaid > 0 || r.prepaid > 0)) {
+      return holdEmail(state, 'escalated', 'La reserva tiene pagos registrados: la devolución debe gestionarla un humano');
+    }
+    const checkIn = active.map((r) => r.checkIn).sort()[0];
+    // El PMS no informa la tarifa: se aplica la regla por defecto del hotel.
     const decision = evaluateCancellation(deps.policies, {
-      hotel: booking.hotel,
-      rateCode: booking.rateCode,
-      checkIn: booking.checkIn,
+      hotel: lookup.hotel,
+      rateCode: '',
+      checkIn,
       now: deps.now(),
     });
     if (!decision.allowed) return holdEmail(state, 'escalated', `Cancelación no automática: ${decision.reason}`);
+
     if (deps.mode !== 'auto') {
       state.simulatedWrites.push('cancel_booking');
       return { cancelled: true, simulated: true, message: 'SIMULADO: no se canceló ninguna reserva real (modo sin ejecución).' };
     }
-    const res = await deps.api.cancelBooking({ locator: booking.locator, hotel: booking.hotel });
-    if (!res.cancelled) return holdEmail(state, 'escalated', `La API no pudo cancelar: ${res.message}`);
+    const res = await deps.api.cancelBooking({ locator: args.locator.trim() });
+    if (!res.cancelled) return holdEmail(state, 'escalated', `Autocore no pudo cancelar: ${res.message}`);
     return { cancelled: true, message: res.message };
   },
 });
@@ -82,7 +150,7 @@ export const cancelBookingTool = defineTool({
 export const escalateTool = defineTool({
   name: 'escalate_to_human',
   description:
-    'Retiene el correo para un agente humano cuando la solicitud es ambigua, delicada o fuera de tu alcance. Después de usarla, NO respondas.',
+    'Retiene el correo para un agente humano cuando la solicitud es ambigua, delicada o fuera de tu alcance (por ejemplo hoteles que no atiendes). Después de usarla, NO respondas.',
   schema: z.object({ reason: z.string().min(3) }),
   run: async (args, { state }) => holdEmail(state, 'escalated', args.reason),
 });

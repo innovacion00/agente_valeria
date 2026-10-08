@@ -1,20 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { checkAvailabilityTool, confirmBookingTool, paymentLinkTool, hotelInfoTool } from '../src/tools/read-tools';
-import { makeCtx, makeEmail } from './helpers/fakes';
-import type { RoomOption } from '../src/api/booking-api';
-
-const option = (over: Partial<RoomOption>): RoomOption => ({
-  hotel: 'AZUAN',
-  roomType: 'Doble Estándar',
-  unitsAvailable: 3,
-  plan: 'SOLO_DESAYUNO',
-  rateCode: 'STD',
-  priceBeforeTax: 452000,
-  priceFinal: 538000,
-  refundable: true,
-  cancellationText: 'Hasta 72 horas antes',
-  ...over,
-});
+import { makeCtx, makeEmail, makeOption, makeReservation } from './helpers/fakes';
+import type { ThreadMessage } from '../src/types';
 
 describe('check_availability', () => {
   const args = JSON.stringify({
@@ -24,19 +11,25 @@ describe('check_availability', () => {
     rooms: [{ adults: 2 }],
   });
 
-  it('returns API options', async () => {
+  it('returns API options with the hotel name', async () => {
     const ctx = makeCtx();
-    ctx.api.availability = { options: [option({})] };
-    const r = (await checkAvailabilityTool.execute(args, ctx)) as { options: RoomOption[] };
+    ctx.api.availability = { options: [makeOption()] };
+    const r = (await checkAvailabilityTool.execute(args, ctx)) as { options: { hotelName: string }[]; nights: number };
     expect(r.options).toHaveLength(1);
+    expect(r.options[0].hotelName).toBe('Azuan Suites');
+    expect(r.nights).toBe(2);
   });
 
   it('drops non-breakfast plans for hotels that are not multi-plan', async () => {
     const ctx = makeCtx();
     ctx.api.availability = {
-      options: [option({}), option({ plan: 'MEDIA_PENSION' }), option({ hotel: 'AIXO', plan: 'MEDIA_PENSION' })],
+      options: [
+        makeOption(),
+        makeOption({ plan: 'MEDIA_PENSION' }),
+        makeOption({ hotel: 'AIXO', plan: 'MEDIA_PENSION' }),
+      ],
     };
-    const r = (await checkAvailabilityTool.execute(args, ctx)) as { options: RoomOption[] };
+    const r = (await checkAvailabilityTool.execute(args, ctx)) as { options: { hotel: string; plan: string }[] };
     expect(r.options.map((o) => `${o.hotel}:${o.plan}`)).toEqual(['AZUAN:SOLO_DESAYUNO', 'AIXO:MEDIA_PENSION']);
   });
 
@@ -50,20 +43,23 @@ describe('check_availability', () => {
 describe('confirm_or_check_booking', () => {
   const args = JSON.stringify({ locator: 'CBC7D1D367', guestName: 'Pérez' });
 
-  it('returns details when found', async () => {
+  it('returns deterministic details when found', async () => {
     const ctx = makeCtx();
-    ctx.api.booking = {
-      success: true,
-      booking: {
-        locator: 'CBC7D1D367', hotel: 'AZUAN', guestName: 'Juan Pérez', status: 'Garantizada',
-        checkIn: '2026-12-15', checkOut: '2026-12-17', rateCode: 'STD', totalPrice: 538000, deposit: 0,
-        formattedDetails: 'Reserva garantizada...',
-      },
-    };
+    ctx.api.booking = { found: true, hotel: 'AZUAN', reservations: [makeReservation({ price: 538000 })] };
     const r = (await confirmBookingTool.execute(args, ctx)) as { success: boolean; formattedDetails: string };
     expect(r.success).toBe(true);
-    expect(r.formattedDetails).toBe('Reserva garantizada...');
+    expect(r.formattedDetails).toContain('Azuan Suites');
+    expect(r.formattedDetails).toContain('Estado: GARANTIZADA');
+    expect(r.formattedDetails).toContain('Check-in: 2026-12-15');
+    expect(r.formattedDetails).toContain('COP');
     expect(ctx.state.hold).toBeUndefined();
+  });
+
+  it('shows a cancelled record as cancelled', async () => {
+    const ctx = makeCtx();
+    ctx.api.booking = { found: true, hotel: 'AIXO', reservations: [makeReservation({ status: 'Cancelada', cancelled: true })] };
+    const r = (await confirmBookingTool.execute(args, ctx)) as { formattedDetails: string };
+    expect(r.formattedDetails).toContain('Estado: Cancelada');
   });
 
   it('holds (suppresses) the email when not found', async () => {
@@ -75,27 +71,60 @@ describe('confirm_or_check_booking', () => {
 });
 
 describe('generate_payment_link', () => {
-  const args = JSON.stringify({ locator: '5732280532', guestName: 'Pérez' });
+  const found = { found: true as const, hotel: 'MARINA' as const, reservations: [makeReservation()] };
+  const client = (body: string): ThreadMessage => ({ id: 'c', from: 'c@x.com', date: 'd', body, fromUs: false });
 
-  it('uses the sender address, stores the summary verbatim', async () => {
-    const ctx = makeCtx({ email: makeEmail({ from: 'Juan <juan@gmail.com>' }) });
-    let seen: unknown;
-    ctx.api.createPaymentLink = async (q) => {
-      seen = q;
-      return { url: 'https://pay/x', paymentCode: 'P1', amount: 538000, summary: 'Link: https://pay/x' };
-    };
-    const r = (await paymentLinkTool.execute(args, ctx)) as { success: boolean; summary: string };
+  it('asks for the amount when the model has none (no hold)', async () => {
+    const ctx = makeCtx();
+    const r = (await paymentLinkTool.execute(JSON.stringify({ locator: 'CB236E3B9A', guestName: 'Perez' }), ctx)) as { success: boolean; error: string };
+    expect(r.success).toBe(false);
+    expect(r.error).toMatch(/monto/i);
+    expect(ctx.state.hold).toBeUndefined();
+    expect(ctx.api.calls).toHaveLength(0);
+  });
+
+  it('refuses an amount the customer never mentioned', async () => {
+    const ctx = makeCtx({ email: makeEmail({ body: 'Necesito el link de pago' }) });
+    ctx.api.booking = found;
+    const r = (await paymentLinkTool.execute(JSON.stringify({ locator: 'CB236E3B9A', guestName: 'Perez', amount: 999000 }), ctx)) as { success: boolean };
+    expect(r.success).toBe(false);
+    expect(ctx.api.calls).not.toContain('createPaymentLink');
+  });
+
+  it('builds the summary from the PMS data and the customer amount', async () => {
+    const ctx = makeCtx({ email: makeEmail({ from: 'Juan <juan@gmail.com>', body: 'Envíenme el link por $725.000' }) });
+    ctx.api.booking = found;
+    const r = (await paymentLinkTool.execute(JSON.stringify({ locator: 'CB236E3B9A', guestName: 'Perez', amount: 725000 }), ctx)) as { success: boolean; summary: string };
     expect(r.success).toBe(true);
-    expect(ctx.state.paymentSummary).toBe('Link: https://pay/x');
-    expect((seen as { guestEmail: string }).guestEmail).toBe('juan@gmail.com');
+    expect(r.summary).toContain('Link de pago: https://pay/x');
+    expect(r.summary).toContain('$725.000 COP');
+    expect(r.summary).toContain('Marina Suites');
+    expect(ctx.state.paymentSummary).toBe(r.summary);
+    expect(ctx.api.lastPaymentRequest).toMatchObject({
+      hotel: 'MARINA', guestEmail: 'juan@gmail.com', amount: 725000, checkIn: '2026-12-15', checkOut: '2026-12-17', reference: 'CB236E3B9A',
+    });
+  });
+
+  it('accepts an amount that appears in an earlier thread message', async () => {
+    const ctx = makeCtx({ thread: [client('Quiero pagar 725000')] });
+    ctx.api.booking = found;
+    const r = (await paymentLinkTool.execute(JSON.stringify({ locator: 'CB236E3B9A', guestName: 'Perez', amount: 725000 }), ctx)) as { success: boolean };
+    expect(r.success).toBe(true);
   });
 
   it('suppresses the email when the booking does not exist', async () => {
-    const ctx = makeCtx();
-    ctx.api.payment = null;
-    const r = (await paymentLinkTool.execute(args, ctx)) as { success: boolean };
+    const ctx = makeCtx({ email: makeEmail({ body: 'link por 725000' }) });
+    const r = (await paymentLinkTool.execute(JSON.stringify({ locator: 'CB236E3B9A', guestName: 'Perez', amount: 725000 }), ctx)) as { success: boolean };
     expect(r.success).toBe(false);
     expect(ctx.state.hold?.kind).toBe('suppressed');
+  });
+
+  it('escalates when the booking is cancelled', async () => {
+    const ctx = makeCtx({ email: makeEmail({ body: 'link por 725000' }) });
+    ctx.api.booking = { found: true, hotel: 'MARINA', reservations: [makeReservation({ status: 'Cancelada', cancelled: true })] };
+    await paymentLinkTool.execute(JSON.stringify({ locator: 'CB236E3B9A', guestName: 'Perez', amount: 725000 }), ctx);
+    expect(ctx.state.hold?.kind).toBe('escalated');
+    expect(ctx.api.calls).not.toContain('createPaymentLink');
   });
 });
 

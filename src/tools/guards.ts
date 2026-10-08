@@ -1,14 +1,20 @@
 import type { ThreadMessage } from '../types';
 
-/** ¿Alguno de NUESTROS mensajes en el hilo contiene exactamente este precio como número? */
+/** ¿Alguno de estos textos contiene exactamente este monto como número (con o sin separadores de miles)? */
+export function textsMentionAmount(texts: string[], amount: number): boolean {
+  const needle = String(Math.round(amount));
+  return texts.some((text) => {
+    const tokens = text.match(/\d[\d.,]*/g) ?? [];
+    return tokens.some((t) => t.replace(/[.,]00$/, '').replace(/[.,]/g, '') === needle);
+  });
+}
+
+/** ¿Alguno de NUESTROS mensajes en el hilo contiene exactamente este precio? */
 export function threadMentionsPrice(thread: ThreadMessage[], price: number): boolean {
-  const needle = String(Math.round(price));
-  return thread
-    .filter((m) => m.fromUs)
-    .some((m) => {
-      const tokens = m.body.match(/\d[\d.,]*/g) ?? [];
-      return tokens.some((t) => t.replace(/[.,]00$/, '').replace(/[.,]/g, '') === needle);
-    });
+  return textsMentionAmount(
+    thread.filter((m) => m.fromUs).map((m) => m.body),
+    price,
+  );
 }
 
 const EMOJI = /[\p{Extended_Pictographic}️‍]/gu;

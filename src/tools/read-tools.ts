@@ -5,6 +5,8 @@ import { eventsContact, parkingInfo } from '../knowledge/info';
 import { extractAddress } from '../filters/text';
 import { holdEmail } from './context';
 import { defineTool } from './define';
+import { activeReservations, cop, formatBookingDetails } from './format';
+import { textsMentionAmount } from './guards';
 
 const hotelEnum = z.enum(HOTEL_IDS);
 const cityEnum = z.enum(['CARTAGENA', 'BOGOTA', 'SANTA_MARTA']);
@@ -14,8 +16,10 @@ const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Formato YYYY-MM-DD');
 export const checkAvailabilityTool = defineTool({
   name: 'check_availability',
   description:
-    'Consulta disponibilidad y tarifas. Cada elemento de rooms es UNA habitación. ' +
-    'Solo Aixo Suites, Axis Inn, Windsor House, Madisson Inn y Sansiraka tienen planes distintos a Solo Desayuno.',
+    'Consulta disponibilidad y tarifas por ciudad (siempre consulta toda la ciudad; hotel solo filtra). ' +
+    'Cada elemento de rooms es UNA habitación y cada opción devuelta indica a qué habitación (roomIndex) corresponde. ' +
+    'Los precios son el total de la estadía por habitación. Solo Aixo Suites, Axis Inn, Windsor House, Madisson Inn y Sansiraka ' +
+    'tienen planes distintos a Solo Desayuno. Guarda roomId y rateId: se necesitan para reservar.',
   schema: z.object({
     city: cityEnum,
     hotel: hotelEnum.optional(),
@@ -31,17 +35,18 @@ export const checkAvailabilityTool = defineTool({
       ...args,
       rooms: args.rooms.map((r) => ({ adults: r.adults, childrenAges: r.childrenAges ?? [] })),
     });
-    return {
-      options: result.options.filter((o) => HOTELS[o.hotel].multiPlan || o.plan === 'SOLO_DESAYUNO'),
-    };
+    const options = result.options
+      .filter((o) => HOTELS[o.hotel].multiPlan || o.plan === 'SOLO_DESAYUNO')
+      .map((o) => ({ ...o, hotelName: HOTELS[o.hotel].name }));
+    return { checkIn: args.checkIn, nights: args.nights, options };
   },
 });
 
 export const confirmBookingTool = defineTool({
   name: 'confirm_or_check_booking',
   description:
-    'Consulta el estado de una reserva existente. Requiere el código/localizador y el primer nombre O el primer apellido del titular. ' +
-    'Si no se encuentra, el correo se retiene y NO debes responder.',
+    'Consulta el estado de una reserva existente en el PMS. Requiere el código/localizador y el primer nombre O el primer apellido del titular. ' +
+    'Si el correo menciona el hotel, indícalo (la búsqueda es más rápida). Si no se encuentra, el correo se retiene y NO debes responder.',
   schema: z.object({
     locator: z.string().min(3),
     guestName: z.string().min(2),
@@ -49,27 +54,65 @@ export const confirmBookingTool = defineTool({
   }),
   run: async (args, { deps, state }) => {
     const lookup = await deps.api.getBooking(args);
-    if (!lookup.success) return holdEmail(state, 'suppressed', 'Reserva no encontrada');
-    return { success: true, formattedDetails: lookup.booking.formattedDetails };
+    if (!lookup.found) return holdEmail(state, 'suppressed', 'Reserva no encontrada');
+    return {
+      success: true,
+      formattedDetails: formatBookingDetails(HOTELS[lookup.hotel].name, lookup.reservations),
+    };
   },
 });
 
 export const paymentLinkTool = defineTool({
   name: 'generate_payment_link',
   description:
-    'Genera el link de pago de una reserva EXISTENTE (no para reservas nuevas). El email del cliente se toma del remitente. ' +
+    'Genera el link de pago de una reserva EXISTENTE (no para reservas nuevas, que ya envían su link al crearse). ' +
+    'amount es el valor en COP que el cliente indica en su correo; si no lo indica, NO lo inventes: pídeselo al cliente. ' +
     'Devuelve un summary que debes incluir tal cual en la respuesta.',
   schema: z.object({
     locator: z.string().min(3),
     guestName: z.string().min(2),
+    amount: z.number().positive().optional(),
     guestPhone: z.string().optional(),
     hotel: hotelEnum.optional(),
   }),
-  run: async (args, { deps, state, email }) => {
-    const link = await deps.api.createPaymentLink({ ...args, guestEmail: extractAddress(email.from) });
-    if (!link) return holdEmail(state, 'suppressed', 'Reserva no encontrada para generar link de pago');
-    state.paymentSummary = link.summary;
-    return { success: true, summary: link.summary };
+  run: async (args, { deps, state, email, thread }) => {
+    if (!args.amount) {
+      return { success: false, error: 'Falta el monto. Pide al cliente el valor exacto por el que necesita el link de pago.' };
+    }
+    if (!textsMentionAmount([...thread.map((m) => m.body), email.body], args.amount)) {
+      return {
+        success: false,
+        error: 'Ese monto no aparece en el correo ni en el hilo. Usa solo el valor que el cliente indicó, o pídeselo.',
+      };
+    }
+    const lookup = await deps.api.getBooking({ locator: args.locator, guestName: args.guestName, hotel: args.hotel });
+    if (!lookup.found) return holdEmail(state, 'suppressed', 'Reserva no encontrada para generar link de pago');
+    const active = activeReservations(lookup.reservations);
+    if (active.length === 0) return holdEmail(state, 'escalated', 'La reserva está cancelada: no se genera link de pago');
+    const reservation = active[0];
+    const link = await deps.api.createPaymentLink({
+      hotel: lookup.hotel,
+      guestName: reservation.titular,
+      guestEmail: extractAddress(email.from),
+      guestPhone: args.guestPhone,
+      amount: args.amount,
+      checkIn: reservation.checkIn,
+      checkOut: reservation.checkOut,
+      reference: args.locator,
+    });
+    const summary = [
+      `Link de pago: ${link.url}`,
+      link.code ? `Código de pago: ${link.code}` : null,
+      `Monto: ${cop(args.amount)}`,
+      `Reserva: ${args.locator} - ${HOTELS[lookup.hotel].name}`,
+      `Fechas: ${reservation.checkIn} a ${reservation.checkOut}`,
+      `Titular: ${reservation.titular}`,
+      'Si requiere factura, por favor indíquenos sus datos de facturación respondiendo a este correo.',
+    ]
+      .filter(Boolean)
+      .join('\n');
+    state.paymentSummary = summary;
+    return { success: true, summary };
   },
 });
 

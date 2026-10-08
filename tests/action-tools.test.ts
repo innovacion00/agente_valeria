@@ -2,25 +2,32 @@ import { describe, it, expect } from 'vitest';
 import {
   createBookingTool, cancelBookingTool, escalateTool, replyTool,
 } from '../src/tools/action-tools';
-import { makeCtx } from './helpers/fakes';
-import type { BookingDetails } from '../src/api/booking-api';
+import { makeCtx, makeOption, makeReservation } from './helpers/fakes';
+import type { PmsReservation } from '../src/api/booking-api';
 import type { ThreadMessage } from '../src/types';
 
 const quoted: ThreadMessage[] = [
-  { id: 'q', from: 'reservas@gehsuites.com', date: 'd', body: 'Doble Estándar - Precio final $538,000 COP', fromUs: true },
+  { id: 'q', from: 'reservas@gehsuites.com', date: 'd', body: 'Doble Standard - Precio final $538,000 COP', fromUs: true },
 ];
 
 const bookingArgs = (over = {}) =>
   JSON.stringify({
-    hotel: 'AZUAN', roomType: 'Doble Estándar', rateCode: 'STD', plan: 'SOLO_DESAYUNO',
-    checkIn: '2026-12-15', nights: 2, rooms: [{ adults: 2 }],
-    guest: { name: 'Juan Pérez', email: 'juan@gmail.com', phone: '3001234567' },
+    hotel: 'AZUAN', checkIn: '2026-12-15', nights: 2,
+    rooms: [{ roomId: '83528', rateId: '99093', adults: 2 }],
+    guest: { firstName: 'Juan', lastName: 'Pérez', email: 'juan@gmail.com', phone: '3001234567' },
     quotedPrice: 538000, ...over,
   });
+
+function readyCtx(mode: 'auto' | 'draft' | 'dry-run' = 'auto') {
+  const ctx = makeCtx({ thread: quoted, mode });
+  ctx.api.availability = { options: [makeOption()] };
+  return ctx;
+}
 
 describe('create_booking', () => {
   it('refuses when the price was never quoted in the thread', async () => {
     const ctx = makeCtx();
+    ctx.api.availability = { options: [makeOption()] };
     const r = (await createBookingTool.execute(bookingArgs(), ctx)) as { success: boolean; error: string };
     expect(r.success).toBe(false);
     expect(r.error).toMatch(/cotiz/i);
@@ -28,22 +35,58 @@ describe('create_booking', () => {
   });
 
   it('refuses incomplete guest data', async () => {
-    const ctx = makeCtx({ thread: quoted });
-    const r = (await createBookingTool.execute(bookingArgs({ guest: { name: 'Juan', email: 'no-es-email', phone: '1' } }), ctx)) as { error: string };
+    const ctx = readyCtx();
+    const r = (await createBookingTool.execute(bookingArgs({ guest: { firstName: 'Juan', lastName: 'P', email: 'no-es-email', phone: '1' } }), ctx)) as { error: string };
     expect(r.error).toMatch(/inválidos/);
   });
 
-  it('creates the booking in auto mode after a quote', async () => {
-    const ctx = makeCtx({ thread: quoted, mode: 'auto' });
+  it('refuses when the room/rate is no longer available', async () => {
+    const ctx = readyCtx();
+    ctx.api.availability = { options: [makeOption({ rateId: 'OTRA' })] };
+    const r = (await createBookingTool.execute(bookingArgs(), ctx)) as { success: boolean; error: string };
+    expect(r.success).toBe(false);
+    expect(r.error).toMatch(/ya no está disponible/);
+    expect(ctx.api.calls).not.toContain('createBooking');
+  });
+
+  it('refuses when the current price differs from the quote', async () => {
+    const ctx = readyCtx();
+    ctx.api.availability = { options: [makeOption({ priceFinal: 600000 })] };
+    const r = (await createBookingTool.execute(bookingArgs(), ctx)) as { success: boolean; error: string };
+    expect(r.success).toBe(false);
+    expect(r.error).toMatch(/precio vigente/i);
+  });
+
+  it('sums the price of several rooms', async () => {
+    const ctx = makeCtx({
+      thread: [{ id: 'q', from: 'x', date: 'd', body: 'Total: $1,076,000', fromUs: true }],
+    });
+    ctx.api.availability = { options: [makeOption({ roomIndex: 0 }), makeOption({ roomIndex: 1 })] };
+    const r = (await createBookingTool.execute(
+      bookingArgs({
+        rooms: [
+          { roomId: '83528', rateId: '99093', adults: 2 },
+          { roomId: '83528', rateId: '99093', adults: 2 },
+        ],
+        quotedPrice: 1076000,
+      }),
+      ctx,
+    )) as { success: boolean };
+    expect(r.success).toBe(true);
+  });
+
+  it('creates the booking in auto mode and asks Autocore to send the payment link', async () => {
+    const ctx = readyCtx('auto');
     const r = (await createBookingTool.execute(bookingArgs(), ctx)) as { success: boolean; locator: string };
     expect(r.success).toBe(true);
-    expect(r.locator).toBe('LOC123');
+    expect(r.locator).toBe('CB3E9AE80E');
     expect(ctx.api.calls).toContain('createBooking');
+    expect(ctx.api.lastBooking).toMatchObject({ hotel: 'AZUAN', sendLink: true, nights: 2 });
   });
 
   it('simulates (no API write) in draft and dry-run modes', async () => {
     for (const mode of ['draft', 'dry-run'] as const) {
-      const ctx = makeCtx({ thread: quoted, mode });
+      const ctx = readyCtx(mode);
       const r = (await createBookingTool.execute(bookingArgs(), ctx)) as { simulated?: boolean };
       expect(r.simulated).toBe(true);
       expect(ctx.api.calls).not.toContain('createBooking');
@@ -52,19 +95,16 @@ describe('create_booking', () => {
   });
 });
 
-const found = (over: Partial<BookingDetails> = {}) => ({
-  success: true as const,
-  booking: {
-    locator: 'ABC123', hotel: 'AZUAN' as const, guestName: 'Juan Pérez', status: 'Garantizada',
-    checkIn: '2026-12-15', checkOut: '2026-12-17', rateCode: 'STD', totalPrice: 538000, deposit: 0,
-    formattedDetails: 'x', ...over,
-  },
+const found = (...rs: PmsReservation[]) => ({
+  found: true as const,
+  hotel: 'AZUAN' as const,
+  reservations: rs.length ? rs : [makeReservation()],
 });
 const cancelArgs = (over = {}) =>
-  JSON.stringify({ locator: 'ABC123', guestName: 'Pérez', explicitRequest: true, ...over });
+  JSON.stringify({ locator: 'CB236E3B9A', guestName: 'Perez', explicitRequest: true, ...over });
 
 describe('cancel_booking', () => {
-  it('cancels when identity, policy and explicit request all hold', async () => {
+  it('cancels when identity, status, payments, policy and explicit request all hold', async () => {
     const ctx = makeCtx({ mode: 'auto' });
     ctx.api.booking = found();
     const r = (await cancelBookingTool.execute(cancelArgs(), ctx)) as { cancelled: boolean };
@@ -78,7 +118,15 @@ describe('cancel_booking', () => {
     ctx.api.booking = found();
     await cancelBookingTool.execute(cancelArgs({ explicitRequest: false }), ctx);
     expect(ctx.state.hold?.kind).toBe('escalated');
-    expect(ctx.api.calls).not.toContain('cancelBooking');
+    expect(ctx.api.calls).toHaveLength(0);
+  });
+
+  it('escalates locators that are not direct (CB...) bookings', async () => {
+    const ctx = makeCtx();
+    ctx.api.booking = found();
+    await cancelBookingTool.execute(cancelArgs({ locator: '5336792195' }), ctx);
+    expect(ctx.state.hold?.kind).toBe('escalated');
+    expect(ctx.api.calls).toHaveLength(0);
   });
 
   it('escalates when identity cannot be verified', async () => {
@@ -88,12 +136,34 @@ describe('cancel_booking', () => {
     expect(ctx.api.calls).not.toContain('cancelBooking');
   });
 
-  it('escalates non-refundable rates', async () => {
+  it('escalates reservations already cancelled in the PMS', async () => {
     const ctx = makeCtx();
-    ctx.api.booking = found({ rateCode: 'NR' });
+    ctx.api.booking = found(makeReservation({ status: 'Cancelada', cancelled: true }));
+    await cancelBookingTool.execute(cancelArgs(), ctx);
+    expect(ctx.state.hold?.kind).toBe('escalated');
+  });
+
+  it('escalates reservations already checked in', async () => {
+    const ctx = makeCtx();
+    ctx.api.booking = found(makeReservation({ status: 'Check In' }));
     await cancelBookingTool.execute(cancelArgs(), ctx);
     expect(ctx.state.hold?.kind).toBe('escalated');
     expect(ctx.api.calls).not.toContain('cancelBooking');
+  });
+
+  it('escalates reservations with payments (refund needed)', async () => {
+    const ctx = makeCtx();
+    ctx.api.booking = found(makeReservation({ guestPaid: 100000 }));
+    await cancelBookingTool.execute(cancelArgs(), ctx);
+    expect(ctx.state.hold?.kind).toBe('escalated');
+    expect(ctx.state.hold?.reason).toMatch(/pagos/);
+  });
+
+  it('escalates when the hotel has no cancellation policy', async () => {
+    const ctx = makeCtx();
+    ctx.api.booking = { found: true, hotel: 'WINDSOR', reservations: [makeReservation()] };
+    await cancelBookingTool.execute(cancelArgs(), ctx);
+    expect(ctx.state.hold?.kind).toBe('escalated');
   });
 
   it('escalates when past the free-cancellation deadline', async () => {
@@ -103,10 +173,10 @@ describe('cancel_booking', () => {
     expect(ctx.state.hold?.kind).toBe('escalated');
   });
 
-  it('escalates when the API refuses to cancel', async () => {
+  it('escalates when Autocore refuses to cancel', async () => {
     const ctx = makeCtx({ mode: 'auto' });
     ctx.api.booking = found();
-    ctx.api.cancelResult = { cancelled: false, message: 'no se pudo' };
+    ctx.api.cancelResult = { cancelled: false, message: 'HTTP 404' };
     await cancelBookingTool.execute(cancelArgs(), ctx);
     expect(ctx.state.hold?.kind).toBe('escalated');
   });
@@ -157,11 +227,11 @@ describe('reply_to_email', () => {
 
   it('requires the payment summary verbatim when a link was generated', async () => {
     const ctx = makeCtx();
-    ctx.state.paymentSummary = 'Link de pago: https://pay/x\nMonto: $538,000 COP';
+    ctx.state.paymentSummary = 'Link de pago: https://pay/x\nMonto: $538.000 COP';
     const bad = (await replyTool.execute(JSON.stringify({ body: 'Aquí su link: https://pay/x' }), ctx)) as { success: boolean };
     expect(bad.success).toBe(false);
     const ok = (await replyTool.execute(
-      JSON.stringify({ body: 'Estimado cliente,\n\nLink de pago: https://pay/x\nMonto: $538,000 COP' }),
+      JSON.stringify({ body: 'Estimado cliente,\n\nLink de pago: https://pay/x\nMonto: $538.000 COP' }),
       ctx,
     )) as { success: boolean };
     expect(ok.success).toBe(true);
