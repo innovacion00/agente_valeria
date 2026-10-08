@@ -50,3 +50,13 @@ describe('buildSystemPrompt: reglas aprendidas en la prueba en vivo', () => {
     expect(p).toContain('notificaciones automáticas del sistema de correo');
   });
 });
+
+describe('buildSystemPrompt: flujo de datos faltantes en dos pasos', () => {
+  const p = buildSystemPrompt('2026-10-08');
+  it('pide todos los datos faltantes juntos en un solo correo', () => {
+    expect(p).toContain('pidiéndolos TODOS juntos en un solo correo');
+  });
+  it('combina la respuesta del cliente con la solicitud original del hilo', () => {
+    expect(p).toContain('combínalo con la solicitud original del hilo y procésala completa');
+  });
+});

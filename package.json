@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "audit": "tsx scripts/audit.ts",
     "token": "tsx scripts/get-refresh-token.ts",
-    "check:gmail": "tsx scripts/check-gmail.ts"
+    "check:gmail": "tsx scripts/check-gmail.ts",
+    "simulate": "tsx scripts/simulate-thread.ts"
   },
   "dependencies": {
     "better-sqlite3": "^13.0.3",
