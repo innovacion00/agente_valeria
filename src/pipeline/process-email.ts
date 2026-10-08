@@ -26,12 +26,19 @@ export interface PipelineDeps {
   legalForwardTo: string;
   /** Frenos de emergencia solo en modo auto. Si falta, se usan los valores por defecto. */
   limits?: { repliesPerHour: number; repliesPerThreadPerDay: number };
+  /** Un correo más reciente que esto se deja esperar sin registrarlo, para que una persona lo atienda primero. */
+  minEmailAgeMinutes?: number;
   now: () => Date;
   log: (msg: string) => void;
 }
 
 function statusFromSend(result: SendResult, sentStatus: EmailStatus): EmailStatus {
   return result === 'sent' ? sentStatus : result === 'drafted' ? 'drafted' : 'dry_run';
+}
+
+/** Última línea no vacía de la firma del agente: identifica los mensajes escritos por él frente a los de una persona. */
+export function signatureMarker(signature: string): string {
+  return signature.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).at(-1) ?? '';
 }
 
 export async function processEmail(deps: PipelineDeps, email: InboundEmail): Promise<EmailStatus | 'skipped'> {
@@ -82,6 +89,15 @@ export async function processEmail(deps: PipelineDeps, email: InboundEmail): Pro
     }
 
     const thread = await deps.gateway.getThread(email.threadId);
+
+    // Si una persona del equipo ya escribió en este hilo (mensaje nuestro SIN la firma del agente), la conversación es suya:
+    // el agente no interviene para no contradecirla ni duplicar respuestas.
+    const marker = signatureMarker(deps.signature);
+    if (marker && thread.some((m) => m.fromUs && !m.body.includes(marker))) {
+      deps.store.recordOutcome(ref, 'escalated', 'Conversación atendida por una persona del equipo: el agente no interviene');
+      return 'escalated';
+    }
+
     const ctx = {
       email,
       thread,

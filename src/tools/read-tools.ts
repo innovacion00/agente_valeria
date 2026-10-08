@@ -7,7 +7,7 @@ import { holdEmail } from './context';
 import { defineTool } from './define';
 import { locatorSchema } from './schemas';
 import { activeReservations, cop, formatBookingDetails } from './format';
-import { customerMentionsFoodPlan, textsMentionAmount } from './guards';
+import { customerMentionsFoodPlan, customerRequestsPaymentLink, textsMentionAmount } from './guards';
 
 const hotelEnum = z.enum(HOTEL_IDS);
 const cityEnum = z.enum(['CARTAGENA', 'BOGOTA', 'SANTA_MARTA']);
@@ -119,7 +119,13 @@ export const paymentLinkTool = defineTool({
     if (!args.amount) {
       return { success: false, error: 'Falta el monto. Pide al cliente el valor exacto por el que necesita el link de pago.' };
     }
-    if (!textsMentionAmount([...thread.map((m) => m.body), email.body], args.amount)) {
+    // El link se genera solo si el cliente lo pide en SU correo actual. Un soporte de pago ya realizado (o un abono) NO es una petición.
+    if (!customerRequestsPaymentLink(email.body)) {
+      return holdEmail(state, 'escalated', 'El correo no pide un link de pago (posible soporte de un pago ya realizado)');
+    }
+    // El monto debe venir del CLIENTE: un monto escrito por nuestro equipo en el hilo no basta.
+    const customerTexts = [...thread.filter((m) => !m.fromUs).map((m) => m.body), email.body];
+    if (!textsMentionAmount(customerTexts, args.amount)) {
       return {
         success: false,
         error: 'Ese monto no aparece en el correo ni en el hilo. Usa solo el valor que el cliente indicó, o pídeselo.',

@@ -27,6 +27,16 @@ export function customerMentionsFoodPlan(customerTexts: string[]): boolean {
   return FOOD_PLAN_WORDS.some((w) => text.includes(w));
 }
 
+const PAYMENT_LINK_WORDS = [
+  'link', 'enlace', 'liga de pago', 'payment link', 'pay link', 'pagar', 'forma de pago', 'formas de pago', 'como pago', 'como puedo pagar',
+];
+
+/** ¿El correo actual del cliente PIDE un link o una forma de pagar? (un soporte de pago ya hecho NO cuenta) */
+export function customerRequestsPaymentLink(emailBody: string): boolean {
+  const text = emailBody.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  return PAYMENT_LINK_WORDS.some((w) => text.includes(w));
+}
+
 const EMOJI = /[\p{Extended_Pictographic}️‍]/gu;
 
 export function stripEmoji(text: string): string {

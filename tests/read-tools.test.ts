@@ -128,7 +128,7 @@ describe('generate_payment_link', () => {
   });
 
   it('accepts an amount that appears in an earlier thread message', async () => {
-    const ctx = makeCtx({ thread: [client('Quiero pagar 725000')] });
+    const ctx = makeCtx({ email: makeEmail({ body: 'Envíenme el link de pago por favor' }), thread: [client('Quiero pagar 725000')] });
     ctx.api.booking = found;
     const r = (await paymentLinkTool.execute(JSON.stringify({ locator: 'CB236E3B9A', guestName: 'Perez', amount: 725000 }), ctx)) as { success: boolean };
     expect(r.success).toBe(true);

@@ -44,6 +44,7 @@ const deps = {
   maxIterations: env.MAX_AGENT_ITERATIONS,
   maxAttempts: env.MAX_EMAIL_ATTEMPTS,
   legalForwardTo: env.LEGAL_FORWARD_TO,
+  minEmailAgeMinutes: env.MIN_EMAIL_AGE_MINUTES,
   limits: { repliesPerHour: env.MAX_REPLIES_PER_HOUR, repliesPerThreadPerDay: env.MAX_REPLIES_PER_THREAD_PER_DAY },
   now: () => new Date(),
   log,

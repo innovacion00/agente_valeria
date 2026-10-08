@@ -92,6 +92,15 @@ const ESCALATION_RULES: { label: string; keywords: string[] }[] = [
     ],
   },
   {
+    label: 'Soporte de pago o abono ya realizado',
+    keywords: [
+      'adjunto pago', 'adjunto el pago', 'adjunto abono', 'adjunto el abono', 'adjunto soporte', 'adjunto comprobante',
+      'pago del excedente', 'pago excedente', 'excedente', 'pago del abono', 'abono hospedaje', 'pago hospedaje',
+      'pago realizado', 'pago efectuado', 'ya realice el pago', 'ya realice la transferencia', 'ya pague', 'consignacion',
+      'proof of payment', 'payment proof',
+    ],
+  },
+  {
     label: 'Alianzas y propuestas comerciales',
     keywords: [
       'alianza hotelera', 'alianza comercial', 'alianza estrategica', 'propuesta comercial', 'caravana',

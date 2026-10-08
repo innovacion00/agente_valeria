@@ -14,6 +14,8 @@ const schema = z.object({
   /** Freno de emergencia en modo auto: máximo de respuestas automáticas por hora (total) y por hilo cada 24 h. */
   MAX_REPLIES_PER_HOUR: z.coerce.number().int().positive().default(20),
   MAX_REPLIES_PER_THREAD_PER_DAY: z.coerce.number().int().positive().default(3),
+  /** Minutos que se espera antes de responder un correo nuevo, para que una persona pueda atenderlo primero. */
+  MIN_EMAIL_AGE_MINUTES: z.coerce.number().int().nonnegative().default(10),
   MAX_THREADS_PER_CYCLE: z.coerce.number().int().positive().default(100),
   LEGAL_FORWARD_TO: z.string().default('alejandrodussan@gmail.com'),
   GMAIL_CLIENT_ID: z.string().min(1),

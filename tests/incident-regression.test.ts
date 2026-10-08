@@ -1,0 +1,167 @@
+// Regresiones de los dos incidentes reales del primer día en modo auto (8 de octubre).
+//  1) Hilo de Migfra Tour: el cliente envió el soporte de un pago ya hecho y el agente le mandó un link de pago.
+//  2) Hilo de Alvaro: una persona del equipo ya atendía el hilo y el agente se le adelantó con otra instrucción.
+import { describe, it, expect } from 'vitest';
+import { processEmail, signatureMarker, type PipelineDeps } from '../src/pipeline/process-email';
+import { runCycle } from '../src/pipeline/run-cycle';
+import { classify } from '../src/filters/prefilter';
+import { customerRequestsPaymentLink } from '../src/tools/guards';
+import { paymentLinkTool } from '../src/tools/read-tools';
+import { Store } from '../src/store/store';
+import { Outbox } from '../src/outbox';
+import { FakeBookingApi, FakeGateway, FakeLlm, POLICIES, done, makeCtx, makeEmail, makeReservation, toolCall } from './helpers/fakes';
+import type { Mode, ThreadMessage } from '../src/types';
+
+const SIGNATURE = 'Atentamente,\n\nValeria Romi\nAsistente comercial de GEH Suites';
+
+function setup(mode: Mode = 'auto', script = [toolCall('reply_to_email', { body: 'Estimado cliente, con gusto le ayudamos.' }), done]) {
+  const gateway = new FakeGateway();
+  const store = new Store(':memory:', mode);
+  const llm = new FakeLlm(script);
+  const deps: PipelineDeps = {
+    store, gateway, llm, api: new FakeBookingApi(),
+    outbox: new Outbox(gateway, mode, () => {}),
+    policies: POLICIES, mode, signature: SIGNATURE,
+    maxIterations: 6, maxAttempts: 2, legalForwardTo: 'legal@example.com',
+    now: () => new Date('2026-10-08T21:00:00Z'), log: () => {},
+  };
+  return { deps, gateway, store, llm };
+}
+
+const customer = (id: string, body: string): ThreadMessage => ({ id, from: 'Cliente <c@x.com>', date: 'd', body, fromUs: false });
+const human = (id: string, body: string): ThreadMessage => ({
+  id, from: 'Reservas GEH Suites <reservas@gehsuites.com>', date: 'd', fromUs: true,
+  body: `${body}\n\nCordialmente,\nEimy Jimenez\nEjecutiva de Experiencia al Cliente`,
+});
+const agent = (id: string, body: string): ThreadMessage => ({
+  id, from: 'reservas@gehsuites.com', date: 'd', fromUs: true, body: `${body}\n\n${SIGNATURE}`,
+});
+
+describe('incidente 2: hilo atendido por una persona', () => {
+  it('signatureMarker is the last non-empty line of the agent signature', () => {
+    expect(signatureMarker(SIGNATURE)).toBe('Asistente comercial de GEH Suites');
+    expect(signatureMarker('')).toBe('');
+  });
+
+  it('does not step on a thread where a person from the team already wrote (Alvaro case)', async () => {
+    const { deps, gateway, llm, store } = setup();
+    gateway.threads['t1'] = [
+      customer('a', 'Solicito cotización para una boda el 12 de diciembre en Santa Marta'),
+      human('b', 'Por favor, confírmenos si requiere alojamiento o solo la cotización del evento.'),
+      customer('m1', 'Solamente la cotización para el evento, por favor'),
+    ];
+    const status = await processEmail(deps, makeEmail({ id: 'm1', body: 'Solamente la cotización para el evento, por favor' }));
+    expect(status).toBe('escalated');
+    expect(llm.seen).toHaveLength(0);
+    expect(gateway.called('reply')).toBe(false);
+    expect(store.statusOf('m1')?.reason).toMatch(/atendida por una persona/);
+  });
+
+  it('still handles threads where the only messages from us were written by the agent', async () => {
+    const { deps, gateway } = setup();
+    gateway.threads['t1'] = [
+      customer('a', 'Quiero una reserva del 3 al 5 de enero'),
+      agent('b', 'Estimado cliente, indíquenos la ciudad.'),
+      customer('m1', 'En Bogotá, por favor'),
+    ];
+    expect(await processEmail(deps, makeEmail({ id: 'm1', body: 'En Bogotá, por favor' }))).toBe('replied');
+    expect(gateway.called('reply')).toBe(true);
+  });
+
+  it('a person joining a thread the agent started takes it over from then on', async () => {
+    const { deps, gateway, llm } = setup();
+    gateway.threads['t1'] = [
+      customer('a', 'Cotización por favor'),
+      agent('b', 'Estimado cliente, indíquenos la ciudad.'),
+      human('c', 'Hola, le ayudo yo con su solicitud.'),
+      customer('m1', 'Cartagena'),
+    ];
+    expect(await processEmail(deps, makeEmail({ id: 'm1', body: 'Cartagena' }))).toBe('escalated');
+    expect(llm.seen).toHaveLength(0);
+  });
+});
+
+describe('incidente 1: soporte de un pago ya realizado (Migfra Tour)', () => {
+  const MIGFRA = 'Buenas tardes, adjunto el pago del excedente de la reserva de la señora Yineth Carolina Silva, hotel Avexi Suites.';
+
+  it('the prefilter escalates payment proofs and surplus payments by rule, without the model', () => {
+    expect(classify(makeEmail({ subject: 'Re: pago hospedaje yineth silva', body: MIGFRA })).kind).toBe('escalate');
+    expect(classify(makeEmail({ body: 'Buen día, adjunto abono de la reserva CBCD90874C' })).kind).toBe('escalate');
+    expect(classify(makeEmail({ body: 'Ya realicé el pago por transferencia, quedo atento' })).kind).toBe('escalate');
+  });
+
+  it('customerRequestsPaymentLink only accepts real requests for a link or a way to pay', () => {
+    expect(customerRequestsPaymentLink('Envíenme el link de pago por favor')).toBe(true);
+    expect(customerRequestsPaymentLink('¿Cómo puedo pagar mi reserva?')).toBe(true);
+    expect(customerRequestsPaymentLink('Necesito el enlace para pagar')).toBe(true);
+    expect(customerRequestsPaymentLink('Adjunto soporte del pago realizado')).toBe(false);
+    expect(customerRequestsPaymentLink('Mañana le realizo el pago del excedente, gracias')).toBe(false);
+  });
+
+  it('even if the model tries, generate_payment_link refuses when the email is not asking for a link', async () => {
+    // El monto aparece en un mensaje NUESTRO del hilo ($400.002) y el correo es un soporte de pago, no una petición.
+    const ctx = makeCtx({
+      email: makeEmail({ body: MIGFRA }),
+      thread: [
+        { id: 'x', from: 'reservas@gehsuites.com', date: 'd', fromUs: true, body: 'Agradecemos gestionar el saldo pendiente de $400.002' },
+      ],
+    });
+    ctx.api.booking = { found: true, hotel: 'AVEXI', reservations: [makeReservation()] };
+    const r = (await paymentLinkTool.execute(JSON.stringify({ locator: 'CBCD90874C', guestName: 'Silva', amount: 400002 }), ctx)) as { success: boolean };
+    expect(r.success).toBe(false);
+    expect(ctx.api.calls).not.toContain('createPaymentLink');
+    expect(ctx.state.hold?.kind).toBe('escalated');
+  });
+
+  it('an amount written only by our team is not enough, even when the customer does ask for a link', async () => {
+    const ctx = makeCtx({
+      email: makeEmail({ body: 'Envíenme el link de pago, por favor' }),
+      thread: [{ id: 'x', from: 'reservas@gehsuites.com', date: 'd', fromUs: true, body: 'El saldo pendiente es de $400.002' }],
+    });
+    ctx.api.booking = { found: true, hotel: 'AVEXI', reservations: [makeReservation()] };
+    const r = (await paymentLinkTool.execute(JSON.stringify({ locator: 'CBCD90874C', guestName: 'Silva', amount: 400002 }), ctx)) as { success: boolean; error?: string };
+    expect(r.success).toBe(false);
+    expect(r.error).toMatch(/no aparece|monto/i);
+    expect(ctx.api.calls).not.toContain('createPaymentLink');
+  });
+
+  it('a genuine request with the amount written by the customer still works', async () => {
+    const ctx = makeCtx({ email: makeEmail({ body: 'Envíenme el link de pago por $400.002, gracias' }) });
+    ctx.api.booking = { found: true, hotel: 'AVEXI', reservations: [makeReservation()] };
+    const r = (await paymentLinkTool.execute(JSON.stringify({ locator: 'CBCD90874C', guestName: 'Silva', amount: 400002 }), ctx)) as { success: boolean };
+    expect(r.success).toBe(true);
+  });
+});
+
+describe('espera mínima antes de responder (margen para que una persona atienda primero)', () => {
+  const nowIso = '2026-10-08T21:00:00Z';
+  const at = (minutesAgo: number) => new Date(Date.parse(nowIso) - minutesAgo * 60_000).toUTCString();
+
+  it('leaves young emails waiting without recording them, and processes the older ones', async () => {
+    const { deps, gateway, store } = setup('auto');
+    deps.minEmailAgeMinutes = 10;
+    gateway.pending = [
+      makeEmail({ id: 'joven', from: 'x@booking.com', receivedAt: at(3) }),
+      makeEmail({ id: 'maduro', from: 'y@booking.com', receivedAt: at(15) }),
+    ];
+    const summary = await runCycle(deps);
+    expect(summary.results).toMatchObject({ waiting: 1, ignored: 1 });
+    expect(store.statusOf('joven')).toBeUndefined(); // no se registra: se reintenta en el siguiente ciclo
+    expect(store.statusOf('maduro')?.status).toBe('ignored');
+  });
+
+  it('processes everything when no minimum age is configured', async () => {
+    const { deps, gateway } = setup('auto');
+    gateway.pending = [makeEmail({ id: 'joven', from: 'x@booking.com', receivedAt: at(1) })];
+    const summary = await runCycle(deps);
+    expect(summary.results.waiting).toBeUndefined();
+    expect(summary.results.ignored).toBe(1);
+  });
+
+  it('processes emails with an unparseable date instead of waiting forever', async () => {
+    const { deps, gateway } = setup('auto');
+    deps.minEmailAgeMinutes = 10;
+    gateway.pending = [makeEmail({ id: 'raro', from: 'x@booking.com', receivedAt: 'fecha rara' })];
+    expect((await runCycle(deps)).results.ignored).toBe(1);
+  });
+});
