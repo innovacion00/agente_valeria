@@ -60,3 +60,11 @@ describe('buildSystemPrompt: flujo de datos faltantes en dos pasos', () => {
     expect(p).toContain('combínalo con la solicitud original del hilo y procésala completa');
   });
 });
+
+describe('buildSystemPrompt: identificadores de reserva', () => {
+  it('exige consultar disponibilidad para obtener roomId y rateId reales antes de reservar', () => {
+    const p = buildSystemPrompt('2026-10-08');
+    expect(p).toContain('consulta SIEMPRE check_availability otra vez');
+    expect(p).toContain('nunca los inventes');
+  });
+});

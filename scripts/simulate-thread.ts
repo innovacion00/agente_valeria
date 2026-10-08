@@ -1,7 +1,7 @@
-// Simula un hilo de dos pasos con el agente REAL (OpenAI + API de disponibilidad, solo lectura),
-// en dry-run y con un buzón falso: no toca Gmail.
-//   Paso 1: solicitud a la que le falta la ciudad -> el agente debe pedir lo que falta.
-//   Paso 2: el cliente responde solo con la ciudad -> el agente debe procesar la solicitud original.
+// Simula hilos con el agente REAL (OpenAI + API de disponibilidad, solo lectura), en dry-run y con un
+// buzón falso: no toca Gmail y no crea ni cancela nada en el sistema.
+//   npm run simulate                 -> escenario "missing-info" (falta la ciudad)
+//   npm run simulate -- booking      -> escenario "booking" (cotización y luego elección del hotel)
 import 'dotenv/config';
 import OpenAI from 'openai';
 import { OpenAiLlm } from '../src/agent/openai-client';
@@ -15,6 +15,7 @@ import { FakeGateway } from '../tests/helpers/fakes';
 
 const env = loadEnv();
 const gateway = new FakeGateway();
+const store = new Store(':memory:', 'dry-run');
 let lastReply = '';
 const log = (msg: string) => {
   const marker = ':\n';
@@ -22,7 +23,7 @@ const log = (msg: string) => {
 };
 
 const deps = {
-  store: new Store(':memory:', 'dry-run'),
+  store,
   gateway,
   outbox: new Outbox(gateway, 'dry-run', log),
   api: new GehBookingApi({
@@ -42,44 +43,63 @@ const deps = {
   log: console.log,
 };
 
-const checkIn = new Date(Date.now() + 45 * 86_400_000);
-const out = new Date(checkIn.getTime() + 3 * 86_400_000);
+const day = 86_400_000;
 const fmt = (d: Date) => d.toISOString().slice(0, 10);
+const checkIn = new Date(Date.now() + 45 * day);
+const checkOut = new Date(checkIn.getTime() + 3 * day);
 
 const customer = 'Cliente Prueba <cliente.prueba@example.com>';
-const original: InboundEmail = {
-  id: 'sim-1',
-  threadId: 'sim-thread',
-  from: customer,
-  subject: 'Solicitud de cotización',
-  body:
-    `Cordial saludo. Solicito una reserva para 4 adultos del ${fmt(checkIn)} al ${fmt(out)}, ` +
-    'en 2 habitaciones dobles. A nombre de Juan Prueba, correo cliente.prueba@example.com, celular 3000000000. Gracias.',
-  receivedAt: new Date().toISOString(),
-};
-const asMessage = (e: InboundEmail): ThreadMessage => ({ id: e.id, from: e.from, date: e.receivedAt, body: e.body, fromUs: false });
+const threadId = 'sim-thread';
+const history: ThreadMessage[] = [];
+let counter = 0;
 
-console.log('=== PASO 1: solicitud sin ciudad ni hotel ===');
-console.log(original.body, '\n');
-gateway.threads[original.threadId] = [asMessage(original)];
-const status1 = await processEmail(deps, original);
-console.log(`--- decisión: ${status1}\n--- respuesta que enviaría:\n${lastReply}\n`);
-const question = lastReply;
+/** El cliente escribe un correo en el hilo y el agente lo procesa. Devuelve lo que habría respondido. */
+async function customerWrites(subject: string, body: string): Promise<string> {
+  const email: InboundEmail = {
+    id: `sim-${++counter}`,
+    threadId,
+    from: customer,
+    subject,
+    body,
+    receivedAt: new Date().toISOString(),
+  };
+  history.push({ id: email.id, from: email.from, date: email.receivedAt, body, fromUs: false });
+  gateway.threads[threadId] = [...history];
+  console.log(`\n=== CLIENTE (${email.id}) ===\n${body}\n`);
+  lastReply = '';
+  const status = await processEmail(deps, email);
+  const actions = store.actionsFor(email.id);
+  console.log(`--- decisión: ${status}`);
+  console.log(`--- herramientas: ${actions.map((a) => a.tool).join(' -> ') || '(ninguna)'}`);
+  for (const a of actions.filter((x) => ['create_booking', 'cancel_booking', 'generate_payment_link'].includes(x.tool))) {
+    console.log(`    ${a.tool} args=${a.args.slice(0, 350)}\n    resultado=${a.result.slice(0, 350)}`);
+  }
+  console.log(`--- respuesta que enviaría:\n${lastReply}`);
+  if (lastReply) {
+    history.push({ id: `${email.id}-reply`, from: 'Reservas GEH <reservas@gehsuites.com>', date: new Date().toISOString(), body: lastReply, fromUs: true });
+  }
+  return lastReply;
+}
 
-const reply: InboundEmail = {
-  id: 'sim-2',
-  threadId: original.threadId,
-  from: customer,
-  subject: 'Re: Solicitud de cotización',
-  body: 'En Cartagena, por favor.',
-  receivedAt: new Date().toISOString(),
-};
-console.log('=== PASO 2: el cliente responde solo con la ciudad ===');
-console.log(reply.body, '\n');
-gateway.threads[original.threadId] = [
-  asMessage(original),
-  { id: 'sim-q', from: 'Reservas GEH <reservas@gehsuites.com>', date: new Date().toISOString(), body: question, fromUs: true },
-  asMessage(reply),
-];
-const status2 = await processEmail(deps, reply);
-console.log(`--- decisión: ${status2}\n--- respuesta que enviaría:\n${lastReply}`);
+const scenario = process.argv[2] ?? 'missing-info';
+
+if (scenario === 'missing-info') {
+  await customerWrites(
+    'Solicitud de cotización',
+    `Cordial saludo. Solicito una reserva para 4 adultos del ${fmt(checkIn)} al ${fmt(checkOut)}, en 2 habitaciones dobles. ` +
+      'A nombre de Juan Prueba, correo cliente.prueba@example.com, celular 3000000000. Gracias.',
+  );
+  await customerWrites('Re: Solicitud de cotización', 'En Cartagena, por favor.');
+} else if (scenario === 'booking') {
+  await customerWrites(
+    'Cotización Cartagena',
+    `Buen día. Necesito una cotización en Cartagena del ${fmt(checkIn)} al ${fmt(checkOut)} para 2 adultos, 1 habitación doble.`,
+  );
+  await customerWrites(
+    'Re: Cotización Cartagena',
+    'Gracias. Quiero reservar en Marina Suites, habitación doble standard, solo desayuno. ' +
+      'Los datos del huésped son: Juan Prueba, correo cliente.prueba@example.com, celular 3000000000.',
+  );
+} else {
+  throw new Error(`Escenario desconocido: ${scenario}`);
+}
