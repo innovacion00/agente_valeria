@@ -17,4 +17,10 @@ export interface InboundEmail {
   receivedAt: string;
   rfcMessageId?: string;
   references?: string;
+  /**
+   * Detectado por las cabeceras del correo, sin usar el modelo:
+   * - 'auto-reply': respuesta automática real (fuera de oficina, rebote). Se ignora.
+   * - 'bulk': boletín, promoción o envío masivo. Se escala a un humano.
+   */
+  automation?: 'auto-reply' | 'bulk';
 }

@@ -157,3 +157,23 @@ describe('classify: la marca de respuesta no se confunde con otras palabras', ()
     expect(classify(mail({ subject: 'Nueva Reserva: Marina Suites Inn 12345' })).kind).toBe('ignore');
   });
 });
+
+describe('classify: cabeceras de automatización (sin usar el modelo)', () => {
+  it('ignores genuine automatic replies even from an unknown sender and neutral subject', () => {
+    expect(classify(mail({ automation: 'auto-reply' })).kind).toBe('ignore');
+  });
+  it('escalates newsletters and bulk mail instead of discarding them', () => {
+    const d = classify(mail({ from: 'Avianca <avianca@newsletter.avianca.com>', subject: 'Reserva ya tu viaje', automation: 'bulk' }));
+    expect(d.kind).toBe('escalate');
+    expect(d).toMatchObject({ reason: expect.stringContaining('sin usar el modelo') });
+  });
+  it('legal topics still win over bulk headers', () => {
+    expect(classify(mail({ automation: 'bulk', body: 'Presentamos un derecho de petición' })).kind).toBe('forward_legal');
+  });
+  it('OTA/blocked senders are still ignored (not escalated) when they carry bulk headers', () => {
+    expect(classify(mail({ from: 'x@booking.com', automation: 'bulk' })).kind).toBe('ignore');
+  });
+  it('ordinary mail without automation headers is unaffected', () => {
+    expect(classify(mail({})).kind).toBe('process');
+  });
+});

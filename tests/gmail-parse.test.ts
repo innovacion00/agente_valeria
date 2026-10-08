@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { gmail_v1 } from 'googleapis';
-import { extractBody, htmlToText, parseInbound, parseThreadMessage } from '../src/gmail/parse';
+import { detectAutomation, extractBody, htmlToText, parseInbound, parseThreadMessage } from '../src/gmail/parse';
 
 const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64url');
 
@@ -56,5 +56,47 @@ describe('gmail parse', () => {
     const tm = parseThreadMessage(msg, 'reservas@gehsuites.com');
     expect(tm.fromUs).toBe(true);
     expect(tm.body).toBe('Precio $538,000');
+  });
+});
+
+describe('detectAutomation (cabeceras)', () => {
+  const withHeaders = (headers: Record<string, string>) =>
+    ({ headers: Object.entries(headers).map(([name, value]) => ({ name, value })) }) as gmail_v1.Schema$MessagePart;
+
+  it('detects real automatic replies (RFC 3834 auto-replied, X-Autoreply, Precedence auto_reply)', () => {
+    expect(detectAutomation(withHeaders({ 'Auto-Submitted': 'auto-replied' }))).toBe('auto-reply');
+    expect(detectAutomation(withHeaders({ 'X-Autoreply': 'yes' }))).toBe('auto-reply');
+    expect(detectAutomation(withHeaders({ Precedence: 'auto_reply' }))).toBe('auto-reply');
+  });
+
+  it('detects newsletters and bulk mail', () => {
+    expect(detectAutomation(withHeaders({ 'List-Unsubscribe': '<mailto:baja@x.com>' }))).toBe('bulk');
+    expect(detectAutomation(withHeaders({ 'List-Id': '<news.x.com>' }))).toBe('bulk');
+    expect(detectAutomation(withHeaders({ Precedence: 'bulk' }))).toBe('bulk');
+  });
+
+  it('treats other auto-generated mail (help desks) as bulk, never as discardable auto-replies', () => {
+    expect(detectAutomation(withHeaders({ 'Auto-Submitted': 'auto-generated' }))).toBe('bulk');
+  });
+
+  it('leaves normal person-to-person mail alone', () => {
+    expect(detectAutomation(withHeaders({ From: 'Juan <j@x.com>', 'Auto-Submitted': 'no' }))).toBeUndefined();
+    expect(detectAutomation(withHeaders({ From: 'Juan <j@x.com>' }))).toBeUndefined();
+  });
+
+  it('parseInbound exposes the detection', () => {
+    const msg: gmail_v1.Schema$Message = {
+      id: 'n1', threadId: 't1',
+      payload: {
+        mimeType: 'text/plain',
+        headers: [
+          { name: 'From', value: 'Avianca <avianca@newsletter.avianca.com>' },
+          { name: 'Subject', value: 'Reserva ya tu viaje' },
+          { name: 'List-Unsubscribe', value: '<https://x/baja>' },
+        ],
+        body: { data: Buffer.from('promo', 'utf8').toString('base64url') },
+      },
+    };
+    expect(parseInbound(msg).automation).toBe('bulk');
   });
 });

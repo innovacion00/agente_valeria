@@ -50,6 +50,35 @@ function dateOf(msg: gmail_v1.Schema$Message): string {
   return getHeader(msg.payload, 'Date') || new Date(Number(msg.internalDate ?? Date.now())).toISOString();
 }
 
+/**
+ * Clasifica el correo por sus cabeceras estándar (RFC 3834 y listas de correo).
+ * Conservador a propósito: solo 'auto-replied' cuenta como respuesta automática; el resto de envíos
+ * "automáticos" (p. ej. mesas de ayuda) se tratan como masivos, que se escalan y no se descartan.
+ */
+export function detectAutomation(payload: Part | undefined): InboundEmail['automation'] {
+  const autoSubmitted = getHeader(payload, 'Auto-Submitted').trim().toLowerCase();
+  const precedence = getHeader(payload, 'Precedence').trim().toLowerCase();
+  const has = (name: string) => getHeader(payload, name) !== '';
+
+  if (
+    autoSubmitted.startsWith('auto-replied') ||
+    precedence === 'auto_reply' ||
+    has('X-Autoreply') ||
+    has('X-Autorespond')
+  ) {
+    return 'auto-reply';
+  }
+  if (
+    has('List-Unsubscribe') ||
+    has('List-Id') ||
+    ['bulk', 'list', 'junk'].includes(precedence) ||
+    (autoSubmitted !== '' && autoSubmitted !== 'no')
+  ) {
+    return 'bulk';
+  }
+  return undefined;
+}
+
 export function parseInbound(msg: gmail_v1.Schema$Message): InboundEmail {
   const p = msg.payload;
   return {
@@ -61,6 +90,7 @@ export function parseInbound(msg: gmail_v1.Schema$Message): InboundEmail {
     receivedAt: dateOf(msg),
     rfcMessageId: getHeader(p, 'Message-ID') || undefined,
     references: getHeader(p, 'References') || undefined,
+    automation: detectAutomation(p),
   };
 }
 

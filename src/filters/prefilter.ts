@@ -118,12 +118,18 @@ export function classify(email: InboundEmail): Decision {
   if (AUTOMATED_ADDRESS_PATTERNS.some((p) => address.includes(p))) {
     return { kind: 'ignore', reason: `Remitente automático: ${address}` };
   }
+  if (email.automation === 'auto-reply') {
+    return { kind: 'ignore', reason: 'Respuesta automática (cabeceras del correo)' };
+  }
   if (AUTOMATED_SUBJECTS.some((s) => subject.includes(s))) {
     // Una persona que responde a una notificación automática ("Re: Nueva reserva ...") no es ruido: la revisa un humano.
     if (/(^|[^a-z0-9])(re|rv|res|fw|fwd|enc)\s*:/.test(subject)) {
       return { kind: 'escalate', reason: 'Respuesta de una persona a una notificación automática' };
     }
     return { kind: 'ignore', reason: 'Asunto de correo automático' };
+  }
+  if (email.automation === 'bulk') {
+    return { kind: 'escalate', reason: 'Boletín o envío masivo (cabeceras de lista), sin usar el modelo' };
   }
   for (const rule of ESCALATION_RULES) {
     const hit = rule.keywords.find((k) => text.includes(k));

@@ -38,5 +38,11 @@ El agente no mira solo los "no leídos". Cada ciclo revisa los hilos de la bande
 - Cada mensaje se procesa una sola vez (queda registrado en la base de datos), así que no se responde dos veces.
 - Si alguien respondió por otro medio (teléfono, WhatsApp) o desde otra cuenta, el agente no lo sabe y puede responder igual: por eso conviene empezar en `draft` y mantener `LOOKBACK_DAYS` bajo.
 
+### Correos que se resuelven sin usar el modelo
+Antes de llamar a OpenAI, el prefiltro decide por reglas y por las cabeceras del correo:
+- **Se ignoran** (y en `auto` se marcan como leídos): OTAs, notificaciones automáticas, remitentes bloqueados, rebotes y respuestas automáticas reales (cabecera `Auto-Submitted: auto-replied`).
+- **Se escalan** a un humano (quedan sin responder y sin marcar): temas de cambios, reembolsos, pagos, no-show, alianzas comerciales y los **boletines o envíos masivos** (cabeceras `List-Unsubscribe`, `List-Id` o `Precedence: bulk`). Los masivos se escalan en vez de ignorarse a propósito: una agencia legítima podría usar una herramienta de envío masivo.
+- **Se reenvían** a alejandrodussan@gmail.com: derecho de petición y tutelas.
+
 ## Auditoría
 `npm run audit` lista los últimos 30 correos procesados con su estado y motivo.
