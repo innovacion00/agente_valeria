@@ -111,3 +111,27 @@ describe('classify: rebotes y respuestas automáticas', () => {
     expect(classify(mail({ subject: 'Fuera de la oficina' })).kind).toBe('ignore');
   });
 });
+
+describe('classify: casos reales de la bandeja (repetición)', () => {
+  it('escalates a room/bed change request written in English', () => {
+    expect(classify(mail({ body: 'Could you please change the room for the remaining two nights? We need a room with two beds.' })).kind).toBe('escalate');
+    expect(classify(mail({ body: 'We would like to change room for the remaining nights.' })).kind).toBe('escalate');
+    expect(classify(mail({ body: 'Please modify the booking to add a guest.' })).kind).toBe('escalate');
+  });
+  it('escalates reprogramming and open-date cases', () => {
+    expect(classify(mail({ body: 'Solicitamos la reprogramación de la reserva por accidente del pasajero.' })).kind).toBe('escalate');
+    expect(classify(mail({ body: 'La reserva quedó con fecha abierta, queremos usarla.' })).kind).toBe('escalate');
+  });
+  it('escalates payment, charge and reconciliation matters', () => {
+    expect(classify(mail({ subject: 'Re: Cobro de reserva - RES002091-21373 - Azuan Suites', body: 'Adjunto los datos' })).kind).toBe('escalate');
+    expect(classify(mail({ body: 'Solicito verificar la liquidación de este cliente por favor' })).kind).toBe('escalate');
+    expect(classify(mail({ body: 'We will pay with a virtual card, please confirm.' })).kind).toBe('escalate');
+  });
+  it('escalates no-show notices and English refund requests', () => {
+    expect(classify(mail({ subject: 'NOTIFICACION DE NO SHOW', body: 'Seguimiento' })).kind).toBe('escalate');
+    expect(classify(mail({ body: 'We need support with the refund of this booking' })).kind).toBe('escalate');
+  });
+  it('does not escalate ordinary quote requests', () => {
+    expect(classify(mail({ body: 'Quiero cotizar 2 noches en Cartagena para 2 adultos, con el plan de desayuno' })).kind).toBe('process');
+  });
+});

@@ -57,20 +57,39 @@ const AUTOMATED_SUBJECTS = [
 // "cancelación" NO está aquí: la maneja el agente con reglas (ver cancel_booking).
 const ESCALATION_RULES: { label: string; keywords: string[] }[] = [
   {
-    label: 'Cambio de habitación',
-    keywords: ['cambiar habitacion', 'cambio de habitacion', 'otra habitacion', 'cambio de cuarto', 'habitacion diferente'],
+    label: 'Cambio de habitación o huéspedes',
+    keywords: [
+      'cambiar habitacion', 'cambio de habitacion', 'otra habitacion', 'cambio de cuarto', 'habitacion diferente',
+      'cambio de huesped', 'cambiar huesped', 'modificar la reserva', 'modificar reserva',
+      'change room', 'room change', 'change of room', 'change the room', 'modify the reservation', 'modify the booking',
+    ],
   },
   {
     label: 'Cambio de fechas',
-    keywords: ['cambiar fechas', 'cambiar la fecha', 'cambio de fechas', 'adelantar reserva', 'posponer reserva', 'mover fechas', 'reprogramar'],
+    keywords: [
+      'cambiar fechas', 'cambiar la fecha', 'cambio de fechas', 'adelantar reserva', 'posponer reserva', 'mover fechas',
+      'reprogramar', 'reprogramacion', 'reprogramada', 'fecha abierta', 'ampliar la estadia', 'extender la estadia',
+      'change the dates', 'change of dates', 'change dates', 'postpone', 'extend the stay', 'extend our stay',
+    ],
   },
   {
     label: 'Reembolso',
-    keywords: ['reembolso', 'devolucion', 'devolver dinero', 'devolver el dinero', 'recuperar pago', 'dinero de vuelta'],
+    keywords: ['reembolso', 'devolucion', 'devolver dinero', 'devolver el dinero', 'recuperar pago', 'dinero de vuelta', 'refund'],
+  },
+  {
+    label: 'Pagos, cobros o conciliación',
+    keywords: [
+      'liquidacion', 'conciliacion', 'cobro de reserva', 'tarjeta virtual', 'virtual card', 'chargeback',
+      'comision', 'formulario de autorizacion', 'authorization form',
+    ],
+  },
+  {
+    label: 'No show',
+    keywords: ['no show', 'no-show', 'noshow'],
   },
   {
     label: 'Queja o reclamo',
-    keywords: ['queja', 'reclamo', 'problema', 'mala experiencia', 'insatisfecho', 'no estoy conforme', 'decepcion'],
+    keywords: ['queja', 'reclamo', 'problema', 'mala experiencia', 'insatisfecho', 'no estoy conforme', 'decepcion', 'complaint'],
   },
 ];
 

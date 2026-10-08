@@ -101,3 +101,16 @@ describe('buildSystemPrompt: idioma', () => {
     expect(buildSystemPrompt('2026-10-08')).toContain('Responde en el mismo idioma en que escribe el cliente');
   });
 });
+
+describe('buildSystemPrompt: compromisos y cambios (lecciones de la bandeja real)', () => {
+  const p = buildSystemPrompt('2026-10-08');
+  it('prohíbe prometer políticas que no devuelvan las herramientas', () => {
+    expect(p).toContain('Nunca te comprometas con políticas, condiciones, plazos ni formas de pago que no devuelvan las herramientas');
+  });
+  it('escala cambios a reservas existentes en cualquier idioma', () => {
+    expect(p).toContain('Escala siempre, en cualquier idioma, los cambios a una reserva existente');
+  });
+  it('no responde cancelaciones sin pasar por cancel_booking', () => {
+    expect(p).toContain('Nunca respondas a una solicitud de cancelación sin haber usado cancel_booking');
+  });
+});
