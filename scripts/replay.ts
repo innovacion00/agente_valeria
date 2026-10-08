@@ -3,6 +3,7 @@
 // simulado, el modo es dry-run y el estado va en memoria. Cada correo ve el hilo SOLO hasta ese momento.
 //   npm run replay            -> últimos 30 correos
 //   npm run replay -- 50      -> últimos 50
+//   npm run replay -- pending -> exactamente los hilos que el agente atendería ahora (misma lógica que producción)
 import 'dotenv/config';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import OpenAI from 'openai';
@@ -18,14 +19,15 @@ import { processEmail } from '../src/pipeline/process-email';
 import { Store } from '../src/store/store';
 import type { InboundEmail, ThreadMessage } from '../src/types';
 
-const count = Number(process.argv[2] ?? 30);
+const mode = process.argv[2] === 'pending' ? 'pending' : 'last';
+const count = mode === 'last' ? Number(process.argv[2] ?? 30) : 0;
 const env = loadEnv();
 const gmail = createGmailClient({
   clientId: env.GMAIL_CLIENT_ID,
   clientSecret: env.GMAIL_CLIENT_SECRET,
   refreshToken: env.GMAIL_REFRESH_TOKEN,
 });
-const reader = new GmailGateway(gmail, env.MAILBOX_ADDRESS);
+const reader = new GmailGateway(gmail, env.MAILBOX_ADDRESS, { lookbackDays: env.LOOKBACK_DAYS, maxThreads: env.MAX_THREADS_PER_CYCLE });
 
 /** Gateway de solo lectura: el hilo se corta en el correo evaluado. Toda escritura está prohibida. */
 class ReplayGateway implements MailGateway {
@@ -87,12 +89,17 @@ const deps = {
   log: () => {},
 };
 
-const list = await gmail.users.messages.list({ userId: 'me', q: 'in:anywhere -in:sent -in:drafts -in:trash -in:spam', maxResults: count });
 const emails: InboundEmail[] = [];
-for (const ref of list.data.messages ?? []) {
-  const full = await gmail.users.messages.get({ userId: 'me', id: ref.id!, format: 'full' });
-  const email = parseInbound(full.data);
-  if (!email.from.toLowerCase().includes(env.MAILBOX_ADDRESS.toLowerCase())) emails.push(email);
+if (mode === 'pending') {
+  emails.push(...(await reader.listPending()));
+  console.log(`Modo pending: hilos con actividad en los últimos ${env.LOOKBACK_DAYS} días cuyo último mensaje no es nuestro.`);
+} else {
+  const list = await gmail.users.messages.list({ userId: 'me', q: 'in:anywhere -in:sent -in:drafts -in:trash -in:spam', maxResults: count });
+  for (const ref of list.data.messages ?? []) {
+    const full = await gmail.users.messages.get({ userId: 'me', id: ref.id!, format: 'full' });
+    const email = parseInbound(full.data);
+    if (!email.from.toLowerCase().includes(env.MAILBOX_ADDRESS.toLowerCase())) emails.push(email);
+  }
 }
 console.log(`Correos a evaluar: ${emails.length}\n`);
 

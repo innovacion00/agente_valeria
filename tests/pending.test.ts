@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { gmail_v1 } from 'googleapis';
-import { pickPendingMessage } from '../src/gmail/pending';
+import { isRealMessage, pickPendingMessage } from '../src/gmail/pending';
 
 const MAILBOX = 'reservas@gehsuites.com';
 
@@ -25,9 +25,22 @@ describe('pickPendingMessage', () => {
     expect(pickPendingMessage(thread, MAILBOX)?.id).toBe('3');
   });
 
-  it('an unsent draft of ours does NOT count as a reply', () => {
+  it('a draft after the last message means someone is already preparing the reply: skip it', () => {
     const thread = [customer('1'), ours('2', ['DRAFT'])];
-    expect(pickPendingMessage(thread, MAILBOX)?.id).toBe('1');
+    expect(pickPendingMessage(thread, MAILBOX)).toBeNull();
+  });
+
+  it('a draft that predates a newer customer message does not block the thread', () => {
+    const thread = [customer('1'), ours('2', ['DRAFT']), customer('3')];
+    expect(pickPendingMessage(thread, MAILBOX)?.id).toBe('3');
+  });
+
+  it('isRealMessage excludes drafts, trash and spam only', () => {
+    expect(isRealMessage(customer('1', ['INBOX', 'UNREAD']))).toBe(true);
+    expect(isRealMessage(ours('2', ['SENT']))).toBe(true);
+    expect(isRealMessage(ours('3', ['DRAFT']))).toBe(false);
+    expect(isRealMessage(customer('4', ['TRASH']))).toBe(false);
+    expect(isRealMessage(customer('5', ['SPAM']))).toBe(false);
   });
 
   it('a sent reply after a draft marks the thread as answered', () => {

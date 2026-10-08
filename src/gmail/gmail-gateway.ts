@@ -3,7 +3,7 @@ import type { InboundEmail, ThreadMessage } from '../types';
 import type { MailGateway } from './gateway';
 import { buildMimeRaw, replySubject } from './mime';
 import { parseInbound, parseThreadMessage } from './parse';
-import { pickPendingMessage } from './pending';
+import { isRealMessage, pickPendingMessage } from './pending';
 
 export function createGmailClient(cfg: { clientId: string; clientSecret: string; refreshToken: string }): gmail_v1.Gmail {
   const auth = new google.auth.OAuth2(cfg.clientId, cfg.clientSecret);
@@ -57,7 +57,8 @@ export class GmailGateway implements MailGateway {
 
   async getThread(threadId: string): Promise<ThreadMessage[]> {
     const res = await this.gmail.users.threads.get({ userId: 'me', id: threadId, format: 'full' });
-    return (res.data.messages ?? []).map((m) => parseThreadMessage(m, this.mailbox));
+    // Los borradores no se enviaron: no deben verse como mensajes nuestros ni como precios ya cotizados.
+    return (res.data.messages ?? []).filter(isRealMessage).map((m) => parseThreadMessage(m, this.mailbox));
   }
 
   private replyRaw(email: InboundEmail, body: string): string {
