@@ -56,3 +56,21 @@ describe('runAgent', () => {
     ).rejects.toThrow('API caída');
   });
 });
+
+describe('runAgent: diagnóstico de fallos', () => {
+  it('names the failing tool in the error and logs it before rethrowing', async () => {
+    const ctx = makeCtx();
+    ctx.api.failWith = new Error('API caída');
+    const logged: { name: string; result: unknown }[] = [];
+    const llm = new FakeLlm([
+      toolCall('check_availability', { city: 'CARTAGENA', checkIn: '2026-12-15', nights: 2, rooms: [{ adults: 2 }] }),
+    ]);
+    await expect(
+      runAgent({
+        llm, tools: buildTools(), ctx, systemPrompt: 's', userContent: 'u', maxIterations: 3,
+        onToolCall: (name, _args, result) => logged.push({ name, result }),
+      }),
+    ).rejects.toThrow('Falló la herramienta check_availability: API caída');
+    expect(logged).toEqual([{ name: 'check_availability', result: { fatalError: 'API caída' } }]);
+  });
+});

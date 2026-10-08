@@ -54,9 +54,18 @@ export async function runAgent(opts: RunAgentOptions): Promise<void> {
 
     for (const call of reply.tool_calls) {
       const tool = byName.get(call.function.name);
-      const result = tool
-        ? await tool.execute(call.function.arguments, opts.ctx)
-        : { error: `La herramienta "${call.function.name}" no existe` };
+      let result: unknown;
+      if (!tool) {
+        result = { error: `La herramienta "${call.function.name}" no existe` };
+      } else {
+        try {
+          result = await tool.execute(call.function.arguments, opts.ctx);
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          opts.onToolCall?.(call.function.name, call.function.arguments, { fatalError: message });
+          throw new Error(`Falló la herramienta ${call.function.name}: ${message}`, { cause: err });
+        }
+      }
       opts.onToolCall?.(call.function.name, call.function.arguments, result);
       messages.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(result) });
     }
