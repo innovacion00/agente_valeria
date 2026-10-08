@@ -5,6 +5,7 @@ import { eventsContact, parkingInfo } from '../knowledge/info';
 import { extractAddress } from '../filters/text';
 import { holdEmail } from './context';
 import { defineTool } from './define';
+import { locatorSchema } from './schemas';
 import { activeReservations, cop, formatBookingDetails } from './format';
 import { textsMentionAmount } from './guards';
 
@@ -48,7 +49,7 @@ export const confirmBookingTool = defineTool({
     'Consulta el estado de una reserva existente en el PMS. Requiere el código/localizador y el primer nombre O el primer apellido del titular. ' +
     'Si el correo menciona el hotel, indícalo (la búsqueda es más rápida). Si no se encuentra, el correo se retiene y NO debes responder.',
   schema: z.object({
-    locator: z.string().min(3),
+    locator: locatorSchema,
     guestName: z.string().min(2),
     hotel: hotelEnum.optional(),
   }),
@@ -69,7 +70,7 @@ export const paymentLinkTool = defineTool({
     'amount es el valor en COP que el cliente indica en su correo; si no lo indica, NO lo inventes: pídeselo al cliente. ' +
     'Devuelve un summary que debes incluir tal cual en la respuesta.',
   schema: z.object({
-    locator: z.string().min(3),
+    locator: locatorSchema,
     guestName: z.string().min(2),
     amount: z.number().positive().optional(),
     guestPhone: z.string().optional(),

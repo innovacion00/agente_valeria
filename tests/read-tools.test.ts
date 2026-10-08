@@ -160,3 +160,31 @@ describe('get_hotel_info', () => {
     expect(r.hotels.map((h) => h.name).sort()).toEqual(['Madisson Inn', 'Windsor House']);
   });
 });
+
+describe('locator validation (regresión: el nombre del huésped no es un código)', () => {
+  it('rejects a guest name used as locator without calling the PMS', async () => {
+    const ctx = makeCtx();
+    const r = (await confirmBookingTool.execute(
+      JSON.stringify({ locator: 'Evelin Delvalle Moreno Sanchez', guestName: 'Evelin' }),
+      ctx,
+    )) as { error: string };
+    expect(r.error).toMatch(/pídeselo al cliente/);
+    expect(ctx.api.calls).toHaveLength(0);
+    expect(ctx.state.hold).toBeUndefined();
+  });
+
+  it('rejects codes without any digit and codes that are too short', async () => {
+    for (const locator of ['Evelin', 'ABC', 'sin-numeros']) {
+      const r = (await confirmBookingTool.execute(JSON.stringify({ locator, guestName: 'Perez' }), makeCtx())) as { error?: string };
+      expect(r.error, locator).toBeDefined();
+    }
+  });
+
+  it('accepts the real code formats', async () => {
+    for (const locator of ['CB236E3B9A', '4QLUAX', 'RES003773-21365', '5336792195']) {
+      const ctx = makeCtx();
+      await confirmBookingTool.execute(JSON.stringify({ locator, guestName: 'Perez' }), ctx);
+      expect(ctx.api.calls, locator).toContain('getBooking');
+    }
+  });
+});

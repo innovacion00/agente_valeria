@@ -3,6 +3,7 @@ import { evaluateCancellation } from '../config/cancellation';
 import { HOTEL_IDS, HOTELS } from '../knowledge/hotels';
 import { holdEmail } from './context';
 import { defineTool } from './define';
+import { locatorSchema } from './schemas';
 import { activeReservations, cop } from './format';
 import { finalizeBody, stripEmoji, threadMentionsPrice } from './guards';
 
@@ -106,7 +107,7 @@ export const cancelBookingTool = defineTool({
     'sea cancelable y la política de cancelación; si algo no se cumple, el correo se retiene para un humano y NO debes responder. ' +
     'Si la solicitud es ambigua, usa escalate_to_human.',
   schema: z.object({
-    locator: z.string().min(3),
+    locator: locatorSchema,
     guestName: z.string().min(2),
     hotel: hotelEnum.optional(),
     explicitRequest: z.boolean().describe('true solo si el cliente pide cancelar de forma clara'),
