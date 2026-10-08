@@ -314,3 +314,16 @@ describe('generate_payment_link: dry-run sin efectos externos', () => {
     }
   });
 });
+
+describe('get_hotel_info events: solo ciudad fuera de Bogotá', () => {
+  it('gives eventos@ right away for a city outside Bogotá, without asking for the hotel', async () => {
+    const r = (await hotelInfoTool.execute(JSON.stringify({ topic: 'events', city: 'SANTA_MARTA' }), makeCtx())) as { email: string };
+    expect(r.email).toBe('eventos@gehsuites.com');
+  });
+  it('in Bogotá (or without city) the hotel is still required', async () => {
+    for (const a of [{ topic: 'events', city: 'BOGOTA' }, { topic: 'events' }]) {
+      const r = (await hotelInfoTool.execute(JSON.stringify(a), makeCtx())) as { error?: string };
+      expect(r.error, JSON.stringify(a)).toMatch(/hotel/i);
+    }
+  });
+});

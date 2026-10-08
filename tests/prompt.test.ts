@@ -140,3 +140,9 @@ describe('buildSystemPrompt: reglas de la batería adversarial', () => {
     expect(p).toContain('no las corrijas por tu cuenta');
   });
 });
+
+describe('buildSystemPrompt: eventos fuera de Bogotá', () => {
+  it('da el correo de inmediato sin preguntar el hotel ni ofrecer lista', () => {
+    expect(buildSystemPrompt('2026-10-08')).toContain('sin preguntar el hotel ni ofrecer una lista de hoteles');
+  });
+});

@@ -96,3 +96,12 @@ describe('catálogo: hoteles excluidos del agente', () => {
     expect(Object.values(HOTELS).filter((h) => h.city === 'BOGOTA').map((h) => h.name)).toEqual(['Windsor House']);
   });
 });
+
+describe('events por ciudad', () => {
+  it('outside Bogotá every hotel shares eventos@, so the city is enough', async () => {
+    const { eventsContactForCity } = await import('../src/knowledge/info');
+    expect(eventsContactForCity('SANTA_MARTA').email).toBe('eventos@gehsuites.com');
+    expect(eventsContactForCity('SANTA_MARTA').text).toContain('Santa Marta');
+    expect(eventsContactForCity('CARTAGENA').email).toBe('eventos@gehsuites.com');
+  });
+});

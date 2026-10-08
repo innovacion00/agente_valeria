@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { HOTEL_IDS, HOTELS, type City } from '../knowledge/hotels';
 import { bankInstructions } from '../knowledge/banks';
-import { eventsContact, parkingInfo } from '../knowledge/info';
+import { eventsContact, eventsContactForCity, parkingInfo } from '../knowledge/info';
 import { extractAddress } from '../filters/text';
 import { holdEmail } from './context';
 import { defineTool } from './define';
@@ -167,7 +167,7 @@ export const hotelInfoTool = defineTool({
   name: 'get_hotel_info',
   description:
     'Información fija de los hoteles. topic=bank_accounts (requiere hotel; devuelve el texto exacto a copiar), ' +
-    'parking (requiere city), events (requiere hotel; derivar al correo indicado, no cotizar), hotels (lista; city opcional).',
+    'parking (requiere city), events (requiere hotel, o solo city si no es Bogotá; derivar al correo indicado, no cotizar), hotels (lista; city opcional).',
   schema: z.object({
     topic: z.enum(['bank_accounts', 'parking', 'events', 'hotels']),
     hotel: hotelEnum.optional(),
@@ -184,8 +184,10 @@ export const hotelInfoTool = defineTool({
         return { text: parkingInfo(args.city as City) };
       }
       case 'events': {
-        if (!args.hotel) return { error: 'Falta el hotel: pregunta cuál hotel y luego deriva al correo correcto.' };
-        return eventsContact(args.hotel);
+        if (args.hotel) return eventsContact(args.hotel);
+        // Fuera de Bogotá el correo es el mismo para todos los hoteles: no se pregunta el hotel ni se ofrece una lista.
+        if (args.city && args.city !== 'BOGOTA') return eventsContactForCity(args.city);
+        return { error: 'Falta el hotel (en Bogotá el correo depende del hotel): pregunta cuál hotel y luego deriva al correo correcto.' };
       }
       case 'hotels': {
         const list = Object.values(HOTELS).filter((h) => !args.city || h.city === args.city);
