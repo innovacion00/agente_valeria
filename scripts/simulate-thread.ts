@@ -109,6 +109,12 @@ if (scenario === 'missing-info') {
     'Confirmación de reserva',
     `Buen día. Quisiera confirmar mi reserva con localizador ${locator} a nombre de ${holder}. Gracias.`,
   );
+} else if (scenario === 'ask') {
+  // npm run simulate -- ask "<asunto>" "<cuerpo del correo del cliente>"
+  const subject = process.argv[3];
+  const body = process.argv[4];
+  if (!subject || !body) throw new Error('Uso: npm run simulate -- ask "<asunto>" "<cuerpo>"');
+  await customerWrites(subject, body);
 } else {
   throw new Error(`Escenario desconocido: ${scenario}`);
 }
