@@ -638,7 +638,7 @@ describe('banks', () => {
   });
 
   it('uses "Cuenta de Ahorros" for Boquilla', () => {
-    expect(bankInstructions('BOQUILLA').text).toContain('Cuenta de Ahorros: 09800008957');
+    expect(bankInstructions('BOQUILLA').text).toContain('Cuenta de Ahorros: 098-000089-57');
   });
 });
 
@@ -715,7 +715,7 @@ export const HOTELS: Record<HotelId, Hotel> = {
   AXIS: { id: 'AXIS', name: 'Axis Inn', city: 'SANTA_MARTA', multiPlan: true },
   RODADERO: { id: 'RODADERO', name: 'Rodadero Inn', city: 'SANTA_MARTA', multiPlan: false },
   // Ciudad asumida (no está en el mapeo original); confirmar con el usuario.
-  BOQUILLA: { id: 'BOQUILLA', name: 'Boquilla', city: 'CARTAGENA', multiPlan: false },
+  BOQUILLA: { id: 'BOQUILLA', name: 'Boquilla Suites', city: 'CARTAGENA', multiPlan: false },
   PLAYA_SALGUERO: { id: 'PLAYA_SALGUERO', name: 'Playa Salguero', city: 'SANTA_MARTA', multiPlan: false },
 };
 ```
@@ -782,13 +782,13 @@ export const BANK_GROUPS: Record<string, BankGroup> = {
   BOQUILLA: {
     hotels: ['BOQUILLA'],
     accounts: [
-      { bank: 'Bancolombia', holder: 'JARSY ESLYN BARBOZA CALVO', type: 'Cuenta de Ahorros', number: '09800008957' },
+      { bank: 'Bancolombia', holder: 'JARSY BARBOSA CALVO', type: 'Cuenta de Ahorros', number: '098-000089-57' },
     ],
   },
   PLAYA_SALGUERO: {
     hotels: ['PLAYA_SALGUERO'],
     accounts: [
-      { bank: 'Bancolombia', holder: 'Evelin Rios', type: 'Cuenta de Ahorros', number: '098-000019-82' },
+      { bank: 'Bancolombia', holder: 'EVELYN PAOLA RIOS ARRIETA', type: 'Cuenta de Ahorros', number: '098-000019-82' },
     ],
   },
 };
