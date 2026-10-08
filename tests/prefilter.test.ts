@@ -95,3 +95,19 @@ describe('classify: avisos legales de la firma', () => {
     expect(classify(mail({ body })).kind).toBe('escalate');
   });
 });
+
+describe('classify: rebotes y respuestas automáticas', () => {
+  it('ignores Google bounce notifications', () => {
+    expect(classify(mail({ from: 'Mail Delivery Subsystem <mailer-daemon@googlemail.com>', subject: 'Delivery Status Notification (Failure)' })).kind).toBe('ignore');
+    expect(classify(mail({ from: 'postmaster@algo.com' })).kind).toBe('ignore');
+  });
+  it('ignores bounces by subject even from an unknown sender', () => {
+    expect(classify(mail({ subject: 'Undelivered Mail Returned to Sender' })).kind).toBe('ignore');
+    expect(classify(mail({ subject: 'Mail delivery failed: returning message to sender' })).kind).toBe('ignore');
+  });
+  it('ignores out-of-office auto replies', () => {
+    expect(classify(mail({ subject: 'Respuesta automática: Cotización' })).kind).toBe('ignore');
+    expect(classify(mail({ subject: 'Automatic reply: Reserva' })).kind).toBe('ignore');
+    expect(classify(mail({ subject: 'Fuera de la oficina' })).kind).toBe('ignore');
+  });
+});

@@ -36,3 +36,17 @@ describe('buildUserContent', () => {
     expect(out.match(/<\/correo_actual>/g)).toHaveLength(1);
   });
 });
+
+describe('buildSystemPrompt: reglas aprendidas en la prueba en vivo', () => {
+  const p = buildSystemPrompt('2026-10-08');
+  it('pide la ciudad en vez de adivinar cuando falta', () => {
+    expect(p).toContain('NO consultes varias ciudades por tu cuenta');
+  });
+  it('nunca pide el plan en lugar de dar precios', () => {
+    expect(p).toContain('nunca respondas "indíquenos el plan para cotizar"');
+  });
+  it('escala invitaciones, publicidad y propuestas comerciales', () => {
+    expect(p).toContain('invitaciones a ferias o reuniones');
+    expect(p).toContain('notificaciones automáticas del sistema de correo');
+  });
+});

@@ -27,9 +27,32 @@ const BLOCKED_SENDERS = [
   'iveth.gomez@sansirakahotel.com',
 ];
 
-const AUTOMATED_ADDRESS_PATTERNS = ['noreply', 'no-reply', 'donotreply', 'notifications', 'notificaciones'];
+const AUTOMATED_ADDRESS_PATTERNS = [
+  'noreply',
+  'no-reply',
+  'donotreply',
+  'notifications',
+  'notificaciones',
+  'mailer-daemon',
+  'postmaster',
+];
 
-const AUTOMATED_SUBJECTS = ['confirmacion automatica', 'nueva reserva', 'modificacion de reserva'];
+const AUTOMATED_SUBJECTS = [
+  'confirmacion automatica',
+  'nueva reserva',
+  'modificacion de reserva',
+  // Rebotes y respuestas automáticas
+  'delivery status notification',
+  'undelivered mail',
+  'mail delivery failed',
+  'returned mail',
+  'fuera de la oficina',
+  'respuesta automatica',
+  'automatic reply',
+  'auto-reply',
+  'autoreply',
+  'out of office',
+];
 
 // "cancelación" NO está aquí: la maneja el agente con reglas (ver cancel_booking).
 const ESCALATION_RULES: { label: string; keywords: string[] }[] = [
