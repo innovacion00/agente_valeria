@@ -204,3 +204,17 @@ describe('incidente 3: activación de reserva (En Modo Vacaciones SAS)', () => {
     expect(classify(makeEmail({ body: 'Cotización en Cartagena para 2 adultos del 10 al 12 de diciembre' })).kind).toBe('process');
   });
 });
+
+describe('falso positivo: "liquidación" al despedirse (Olamtravel)', () => {
+  const OLAM = `Solicito amablemente reservar 3 habitaciones dobles y una habitación triple con desayuno incluido en el hotel Avexi Suites para las fechas del 24 al 27 de marzo del 2027.\n\nDe antemano muchas gracias, quedo atento a su confirmación y a la liquidación correspondiente.`;
+
+  it('a booking request that only mentions "liquidación" in its closing goes to the agent', () => {
+    expect(classify(makeEmail({ subject: 'Reserva de habitaciones hotel Avexi Suites del 24 al 27 de marzo del 2027', body: OLAM })).kind).toBe('process');
+  });
+
+  it('real reconciliation requests are still escalated', () => {
+    expect(classify(makeEmail({ body: 'Solicito verificar la liquidación de este cliente por favor' })).kind).toBe('escalate');
+    expect(classify(makeEmail({ body: 'Necesitamos la liquidación de comisiones del mes' })).kind).toBe('escalate');
+    expect(classify(makeEmail({ subject: 'Conciliación de pagos octubre', body: 'Adjunto detalle' })).kind).toBe('escalate');
+  });
+});

@@ -79,7 +79,9 @@ const ESCALATION_RULES: { label: string; keywords: string[] }[] = [
   {
     label: 'Pagos, cobros o conciliación',
     keywords: [
-      'liquidacion', 'conciliacion', 'cobro de reserva', 'tarjeta virtual', 'virtual card', 'chargeback',
+      // "liquidación" a secas NO: muchos clientes la usan al despedirse ("quedo atento a la liquidación correspondiente").
+      'verificar la liquidacion', 'verificar liquidacion', 'liquidacion de este cliente', 'liquidacion de comision', 'liquidacion de cuenta',
+      'conciliacion', 'cobro de reserva', 'tarjeta virtual', 'virtual card', 'chargeback',
       'comision', 'formulario de autorizacion', 'authorization form',
     ],
   },
