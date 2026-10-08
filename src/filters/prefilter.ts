@@ -84,6 +84,13 @@ const ESCALATION_RULES: { label: string; keywords: string[] }[] = [
     ],
   },
   {
+    label: 'Alianzas y propuestas comerciales',
+    keywords: [
+      'alianza hotelera', 'alianza comercial', 'alianza estrategica', 'propuesta comercial', 'caravana',
+      'tarifas corporativas', 'tarifa corporativa', 'tarifas empresariales', 'tarifa empresarial', 'convenio corporativo',
+    ],
+  },
+  {
     label: 'No show',
     keywords: ['no show', 'no-show', 'noshow'],
   },
@@ -112,6 +119,10 @@ export function classify(email: InboundEmail): Decision {
     return { kind: 'ignore', reason: `Remitente automático: ${address}` };
   }
   if (AUTOMATED_SUBJECTS.some((s) => subject.includes(s))) {
+    // Una persona que responde a una notificación automática ("Re: Nueva reserva ...") no es ruido: la revisa un humano.
+    if (/(^|[^a-z0-9])(re|rv|res|fw|fwd|enc)\s*:/.test(subject)) {
+      return { kind: 'escalate', reason: 'Respuesta de una persona a una notificación automática' };
+    }
     return { kind: 'ignore', reason: 'Asunto de correo automático' };
   }
   for (const rule of ESCALATION_RULES) {

@@ -135,3 +135,25 @@ describe('classify: casos reales de la bandeja (repetición)', () => {
     expect(classify(mail({ body: 'Quiero cotizar 2 noches en Cartagena para 2 adultos, con el plan de desayuno' })).kind).toBe('process');
   });
 });
+
+describe('classify: alianzas y respuestas humanas a notificaciones', () => {
+  it('escalates business alliance and corporate-rate proposals', () => {
+    expect(classify(mail({ subject: 'RES: Alianza hotelera-Caravana de Promoción Turística', body: 'Gracias por la atención' })).kind).toBe('escalate');
+    expect(classify(mail({ body: 'Quisiéramos conocer sus tarifas corporativas para nuestra empresa' })).kind).toBe('escalate');
+  });
+  it('escalates (not ignores) a person replying to an automatic notification subject', () => {
+    const d = classify(mail({ from: 'Financeiro <fin@agencia.com.br>', subject: '[#NRI-700]: Re: Nueva Reserva - Boquilla - BestBuy' }));
+    expect(d.kind).toBe('escalate');
+    expect(classify(mail({ subject: 'RV: Confirmación automática de su reserva' })).kind).toBe('escalate');
+  });
+  it('still ignores the automatic notification itself', () => {
+    expect(classify(mail({ subject: 'Nueva Reserva - Marina Suites Inn - 12345' })).kind).toBe('ignore');
+    expect(classify(mail({ subject: 'Confirmación automática' })).kind).toBe('ignore');
+  });
+});
+
+describe('classify: la marca de respuesta no se confunde con otras palabras', () => {
+  it('"Nueva Reserva: ..." (notificación) sigue ignorándose aunque contenga "re" dentro de "reserva:"', () => {
+    expect(classify(mail({ subject: 'Nueva Reserva: Marina Suites Inn 12345' })).kind).toBe('ignore');
+  });
+});

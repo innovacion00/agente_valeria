@@ -120,3 +120,9 @@ describe('buildSystemPrompt: itinerarios complejos', () => {
     expect(buildSystemPrompt('2026-10-08')).toContain('Escala también los itinerarios complejos');
   });
 });
+
+describe('buildSystemPrompt: sin respuestas de cortesía', () => {
+  it('escala en vez de enviar agradecimientos cuando no hay solicitud concreta', () => {
+    expect(buildSystemPrompt('2026-10-08')).toContain('NO envíes una respuesta de cortesía ni de agradecimiento');
+  });
+});
