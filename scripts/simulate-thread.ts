@@ -100,6 +100,15 @@ if (scenario === 'missing-info') {
     'Gracias. Quiero reservar en Marina Suites, habitación doble standard, solo desayuno. ' +
       'Los datos del huésped son: Juan Prueba, correo cliente.prueba@example.com, celular 3000000000.',
   );
+} else if (scenario === 'confirm') {
+  // npm run simulate -- confirm <localizador> "<nombre del titular>"
+  const locator = process.argv[3];
+  const holder = process.argv[4];
+  if (!locator || !holder) throw new Error('Uso: npm run simulate -- confirm <localizador> "<nombre del titular>"');
+  await customerWrites(
+    'Confirmación de reserva',
+    `Buen día. Quisiera confirmar mi reserva con localizador ${locator} a nombre de ${holder}. Gracias.`,
+  );
 } else {
   throw new Error(`Escenario desconocido: ${scenario}`);
 }
