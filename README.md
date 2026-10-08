@@ -30,5 +30,13 @@ Nota: el link de pago de una reserva existente se genera en los tres modos.
 - **Hoteles excluidos**: Bocagrande, El Marqués, Patio Corao, Zulita y Hotel 1525. Se filtran de las cotizaciones y, si el cliente los pide, el correo se escala.
 - **Planes**: el sufijo de la tarifa define el plan (`Neto` = Solo Desayuno, `PA` = Pensión Completa, `PAM` = Media Pensión).
 
+## Qué correos atiende
+El agente no mira solo los "no leídos". Cada ciclo revisa los hilos de la bandeja con actividad en los últimos `LOOKBACK_DAYS` días (3 por defecto) y atiende aquellos cuyo **último mensaje no es nuestro**, estén leídos o no:
+- Si el último mensaje del hilo es de reservas@gehsuites.com, el hilo ya está respondido y se salta.
+- Un **borrador** nuestro no cuenta como respuesta: mientras nadie lo envíe, el hilo sigue pendiente.
+- Si el cliente vuelve a escribir después de una respuesta nuestra, el hilo vuelve a estar pendiente.
+- Cada mensaje se procesa una sola vez (queda registrado en la base de datos), así que no se responde dos veces.
+- Si alguien respondió por otro medio (teléfono, WhatsApp) o desde otra cuenta, el agente no lo sabe y puede responder igual: por eso conviene empezar en `draft` y mantener `LOOKBACK_DAYS` bajo.
+
 ## Auditoría
 `npm run audit` lista los últimos 30 correos procesados con su estado y motivo.

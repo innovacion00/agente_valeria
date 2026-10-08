@@ -33,7 +33,7 @@ class ReplayGateway implements MailGateway {
   private blocked(): never {
     throw new Error('replay: escritura en Gmail bloqueada');
   }
-  listUnread = async (): Promise<InboundEmail[]> => [];
+  listPending = async (): Promise<InboundEmail[]> => [];
   async getThread(threadId: string): Promise<ThreadMessage[]> {
     const all = await reader.getThread(threadId);
     const idx = all.findIndex((m) => m.id === this.currentId);

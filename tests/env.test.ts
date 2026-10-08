@@ -18,6 +18,8 @@ describe('loadEnv', () => {
     expect(env.MAX_EMAIL_ATTEMPTS).toBe(3);
     expect(env.MAILBOX_ADDRESS).toBe('reservas@gehsuites.com');
     expect(env.LEGAL_FORWARD_TO).toBe('alejandrodussan@gmail.com');
+    expect(env.LOOKBACK_DAYS).toBe(3);
+    expect(env.MAX_THREADS_PER_CYCLE).toBe(100);
     expect(env.GEH_API_BASE_URL).toBe('https://webhook.gehsuitesapps.com');
     expect(env.AUTOCORE_BASE_URL).toBe('https://api.autocore.pro');
   });

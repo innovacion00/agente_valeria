@@ -30,7 +30,7 @@ export function makeEmail(over: Partial<InboundEmail> = {}): InboundEmail {
 }
 
 export class FakeGateway implements MailGateway {
-  unread: InboundEmail[] = [];
+  pending: InboundEmail[] = [];
   threads: Record<string, ThreadMessage[]> = {};
   calls: { method: string; args: unknown[] }[] = [];
 
@@ -40,9 +40,9 @@ export class FakeGateway implements MailGateway {
   called(method: string): boolean {
     return this.calls.some((c) => c.method === method);
   }
-  async listUnread() {
-    this.rec('listUnread');
-    return this.unread;
+  async listPending() {
+    this.rec('listPending');
+    return this.pending;
   }
   async getThread(threadId: string) {
     this.rec('getThread', threadId);

@@ -24,6 +24,7 @@ const gateway = new GmailGateway(
     refreshToken: env.GMAIL_REFRESH_TOKEN,
   }),
   env.MAILBOX_ADDRESS,
+  { lookbackDays: env.LOOKBACK_DAYS, maxThreads: env.MAX_THREADS_PER_CYCLE },
 );
 
 const deps = {

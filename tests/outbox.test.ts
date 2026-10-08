@@ -28,7 +28,7 @@ describe('Outbox', () => {
     expect(await out.reply(makeEmail(), 'hola')).toBe('dry_run');
     expect(await out.forward(makeEmail(), 'x@y.com')).toBe('dry_run');
     await out.markHandled('m1');
-    expect(gw.calls.filter((c) => c.method !== 'listUnread')).toHaveLength(0);
+    expect(gw.calls.filter((c) => c.method !== 'listPending')).toHaveLength(0);
   });
 
   it('forward: auto sends, draft drafts', async () => {

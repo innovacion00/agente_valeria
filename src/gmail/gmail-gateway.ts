@@ -3,6 +3,7 @@ import type { InboundEmail, ThreadMessage } from '../types';
 import type { MailGateway } from './gateway';
 import { buildMimeRaw, replySubject } from './mime';
 import { parseInbound, parseThreadMessage } from './parse';
+import { pickPendingMessage } from './pending';
 
 export function createGmailClient(cfg: { clientId: string; clientSecret: string; refreshToken: string }): gmail_v1.Gmail {
   const auth = new google.auth.OAuth2(cfg.clientId, cfg.clientSecret);
@@ -11,24 +12,47 @@ export function createGmailClient(cfg: { clientId: string; clientSecret: string;
 }
 
 export class GmailGateway implements MailGateway {
+  /** Hilos ya evaluados sin pendientes, por historyId: si el hilo no cambió no se vuelve a descargar. */
+  private readonly noPendingAt = new Map<string, string>();
+  private readonly lookbackDays: number;
+  private readonly maxThreads: number;
+
   constructor(
     private readonly gmail: gmail_v1.Gmail,
     private readonly mailbox: string,
-    private readonly maxResults = 25,
-  ) {}
+    opts: { lookbackDays?: number; maxThreads?: number } = {},
+  ) {
+    this.lookbackDays = opts.lookbackDays ?? 3;
+    this.maxThreads = opts.maxThreads ?? 100;
+  }
 
-  async listUnread(): Promise<InboundEmail[]> {
-    const list = await this.gmail.users.messages.list({
-      userId: 'me',
-      q: 'is:unread in:inbox',
-      maxResults: this.maxResults,
-    });
+  async listPending(): Promise<InboundEmail[]> {
+    const threads: gmail_v1.Schema$Thread[] = [];
+    let pageToken: string | undefined;
+    do {
+      const page = await this.gmail.users.threads.list({
+        userId: 'me',
+        q: `in:inbox newer_than:${this.lookbackDays}d`,
+        maxResults: Math.min(100, this.maxThreads - threads.length),
+        pageToken,
+      });
+      threads.push(...(page.data.threads ?? []));
+      pageToken = page.data.nextPageToken ?? undefined;
+    } while (pageToken && threads.length < this.maxThreads);
+
     const out: InboundEmail[] = [];
-    for (const ref of list.data.messages ?? []) {
-      const full = await this.gmail.users.messages.get({ userId: 'me', id: ref.id!, format: 'full' });
-      out.push(parseInbound(full.data));
+    for (const t of threads) {
+      if (!t.id) continue;
+      if (t.historyId && this.noPendingAt.get(t.id) === t.historyId) continue;
+      const full = await this.gmail.users.threads.get({ userId: 'me', id: t.id, format: 'full' });
+      const pending = pickPendingMessage(full.data.messages ?? [], this.mailbox);
+      if (!pending) {
+        if (t.historyId) this.noPendingAt.set(t.id, t.historyId);
+        continue;
+      }
+      out.push(parseInbound(pending));
     }
-    return out.reverse(); // más antiguos primero
+    return out.sort((a, b) => Date.parse(a.receivedAt) - Date.parse(b.receivedAt));
   }
 
   async getThread(threadId: string): Promise<ThreadMessage[]> {

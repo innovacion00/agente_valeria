@@ -1,7 +1,7 @@
 import { processEmail, type PipelineDeps } from './process-email';
 
 export async function runCycle(deps: PipelineDeps): Promise<{ total: number; results: Record<string, number> }> {
-  const emails = await deps.gateway.listUnread();
+  const emails = await deps.gateway.listPending();
   const results: Record<string, number> = {};
   for (const email of emails) {
     try {
@@ -12,6 +12,6 @@ export async function runCycle(deps: PipelineDeps): Promise<{ total: number; res
       results.error = (results.error ?? 0) + 1;
     }
   }
-  deps.log(`Ciclo: ${emails.length} no leídos -> ${JSON.stringify(results)}`);
+  deps.log(`Ciclo: ${emails.length} pendientes -> ${JSON.stringify(results)}`);
   return { total: emails.length, results };
 }

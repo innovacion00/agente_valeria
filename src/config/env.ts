@@ -9,6 +9,9 @@ const schema = z.object({
   MAX_EMAIL_ATTEMPTS: z.coerce.number().int().positive().default(3),
   DB_PATH: z.string().default('./data/agent.db'),
   MAILBOX_ADDRESS: z.string().default('reservas@gehsuites.com'),
+  /** Solo se atienden hilos con actividad en los últimos N días, para no responder casos viejos ya resueltos por otro medio. */
+  LOOKBACK_DAYS: z.coerce.number().int().positive().default(3),
+  MAX_THREADS_PER_CYCLE: z.coerce.number().int().positive().default(100),
   LEGAL_FORWARD_TO: z.string().default('alejandrodussan@gmail.com'),
   GMAIL_CLIENT_ID: z.string().min(1),
   GMAIL_CLIENT_SECRET: z.string().min(1),

@@ -5,9 +5,9 @@ import { Outbox } from '../src/outbox';
 import { FakeBookingApi, FakeGateway, FakeLlm, POLICIES, makeEmail } from './helpers/fakes';
 
 describe('runCycle', () => {
-  it('processes every unread email and keeps going after a failure', async () => {
+  it('processes every pending email and keeps going after a failure', async () => {
     const gateway = new FakeGateway();
-    gateway.unread = [makeEmail({ id: 'a', from: 'x@booking.com' }), makeEmail({ id: 'b', from: 'y@expedia.com' })];
+    gateway.pending = [makeEmail({ id: 'a', from: 'x@booking.com' }), makeEmail({ id: 'b', from: 'y@expedia.com' })];
     const store = new Store(':memory:', 'auto');
     const original = store.recordOutcome.bind(store);
     let first = true;
