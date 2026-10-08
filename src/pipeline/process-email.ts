@@ -69,15 +69,25 @@ export async function processEmail(deps: PipelineDeps, email: InboundEmail): Pro
       state: newState(),
     };
 
-    await runAgent({
-      llm: deps.llm,
-      tools: buildTools(),
-      ctx,
-      systemPrompt: buildSystemPrompt(deps.now().toISOString().slice(0, 10)),
-      userContent: buildUserContent(email, thread),
-      maxIterations: deps.maxIterations,
-      onToolCall: (name, args, result) => deps.store.logAction(email.id, name, args, result),
-    });
+    try {
+      await runAgent({
+        llm: deps.llm,
+        tools: buildTools(),
+        ctx,
+        systemPrompt: buildSystemPrompt(deps.now().toISOString().slice(0, 10)),
+        userContent: buildUserContent(email, thread),
+        maxIterations: deps.maxIterations,
+        onToolCall: (name, args, result) => deps.store.logAction(email.id, name, args, result),
+        // Al responder o retener el correo no hace falta otra vuelta al modelo.
+        shouldStop: () => ctx.state.replied !== undefined || ctx.state.hold !== undefined,
+        // El modelo tiende a seguir consultando información que nadie pidió.
+        callLimits: { get_hotel_info: 3 },
+      });
+    } catch (err) {
+      // Si la respuesta ya salió, un fallo posterior NO debe reintentar el correo: se duplicaría la respuesta.
+      if (ctx.state.replied === undefined) throw err;
+      deps.log(`Aviso en ${email.id}: la respuesta ya se envió y luego falló el agente: ${err instanceof Error ? err.message : String(err)}`);
+    }
 
     if (ctx.state.hold) {
       deps.store.recordOutcome(ref, ctx.state.hold.kind, ctx.state.hold.reason);

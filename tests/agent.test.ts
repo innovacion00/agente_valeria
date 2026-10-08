@@ -74,3 +74,76 @@ describe('runAgent: diagnóstico de fallos', () => {
     expect(logged).toEqual([{ name: 'check_availability', result: { fatalError: 'API caída' } }]);
   });
 });
+
+describe('runAgent: evita bucles de llamadas repetidas', () => {
+  it('does not execute an identical tool call twice and tells the model to answer', async () => {
+    const ctx = makeCtx({ mode: 'auto' });
+    const same = { topic: 'parking', city: 'SANTA_MARTA' };
+    const llm = new FakeLlm([
+      toolCall('get_hotel_info', same),
+      toolCall('get_hotel_info', same),
+      toolCall('reply_to_email', { body: 'Estimado cliente, el parqueadero es gratis.' }),
+      done,
+    ]);
+    const results: unknown[] = [];
+    await runAgent({
+      llm, tools: buildTools(), ctx, systemPrompt: 's', userContent: 'u', maxIterations: 6,
+      onToolCall: (name, _a, result) => { if (name === 'get_hotel_info') results.push(result); },
+    });
+    expect(results).toHaveLength(2);
+    expect(results[0]).toHaveProperty('text');
+    expect(results[1]).toMatchObject({ error: expect.stringContaining('No la repitas') });
+    expect(ctx.state.replied).toBe('sent');
+  });
+
+  it('still allows the same tool with different arguments', async () => {
+    const ctx = makeCtx();
+    const llm = new FakeLlm([
+      toolCall('get_hotel_info', { topic: 'parking', city: 'SANTA_MARTA' }),
+      toolCall('get_hotel_info', { topic: 'parking', city: 'BOGOTA' }),
+      done,
+    ]);
+    const results: unknown[] = [];
+    await runAgent({
+      llm, tools: buildTools(), ctx, systemPrompt: 's', userContent: 'u', maxIterations: 6,
+      onToolCall: (_n, _a, result) => results.push(result),
+    });
+    expect(results.every((r) => 'text' in (r as object))).toBe(true);
+  });
+});
+
+describe('runAgent: shouldStop y límites de llamadas', () => {
+  it('stops right after the reply without asking the model for another turn', async () => {
+    const ctx = makeCtx({ mode: 'auto' });
+    const llm = new FakeLlm([toolCall('reply_to_email', { body: 'Estimado cliente, con gusto le ayudamos.' })]);
+    await runAgent({
+      llm, tools: buildTools(), ctx, systemPrompt: 's', userContent: 'u', maxIterations: 5,
+      shouldStop: () => ctx.state.replied !== undefined,
+    });
+    expect(llm.seen).toHaveLength(1); // si pidiera otra vuelta, FakeLlm lanzaría "guion agotado"
+    expect(ctx.state.replied).toBe('sent');
+  });
+
+  it('removes a tool after its call limit so the model can only answer', async () => {
+    const ctx = makeCtx();
+    const llm = new FakeLlm([
+      toolCall('get_hotel_info', { topic: 'hotels' }),
+      toolCall('get_hotel_info', { topic: 'parking', city: 'BOGOTA' }),
+      toolCall('get_hotel_info', { topic: 'events', hotel: 'WINDSOR' }),
+      toolCall('get_hotel_info', { topic: 'parking', city: 'CARTAGENA' }),
+      done,
+    ]);
+    const results: unknown[] = [];
+    await runAgent({
+      llm, tools: buildTools(), ctx, systemPrompt: 's', userContent: 'u', maxIterations: 8,
+      callLimits: { get_hotel_info: 3 },
+      onToolCall: (_n, _a, result) => results.push(result),
+    });
+    // Se ofrece en las 3 primeras vueltas y deja de ofrecerse desde la cuarta
+    expect(llm.toolsOffered[2]).toContain('get_hotel_info');
+    expect(llm.toolsOffered[3]).not.toContain('get_hotel_info');
+    expect(llm.toolsOffered[3]).toContain('reply_to_email');
+    expect(results[2]).toHaveProperty('email'); // la tercera sí se ejecuta
+    expect(results[3]).toMatchObject({ error: expect.stringContaining('las veces permitidas') });
+  });
+});

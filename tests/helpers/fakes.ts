@@ -11,6 +11,7 @@ import type {
   RoomOption,
 } from '../../src/api/booking-api';
 import type { CancellationPolicies } from '../../src/config/cancellation';
+import type { OpenAiTool } from '../../src/tools/define';
 import type { MailGateway } from '../../src/gmail/gateway';
 import { Outbox } from '../../src/outbox';
 import { newState, type ToolContext } from '../../src/tools/context';
@@ -177,9 +178,12 @@ export function makeCtx(
 
 export class FakeLlm implements LlmClient {
   seen: ChatMessage[][] = [];
+  /** Nombres de las herramientas ofrecidas al modelo en cada vuelta. */
+  toolsOffered: string[][] = [];
   constructor(private script: AssistantMessage[]) {}
-  async complete(messages: ChatMessage[]) {
+  async complete(messages: ChatMessage[], tools: OpenAiTool[] = []) {
     this.seen.push([...messages]);
+    this.toolsOffered.push(tools.map((t) => t.function.name));
     const next = this.script.shift();
     if (!next) throw new Error('FakeLlm: guion agotado');
     return next;

@@ -123,3 +123,21 @@ describe('processEmail', () => {
     expect(gateway.calls).toHaveLength(0);
   });
 });
+
+describe('processEmail: nunca reintenta un correo ya respondido', () => {
+  it('records "replied" (not "error") if the agent fails after the reply was sent', async () => {
+    const reply = toolCall('reply_to_email', { body: 'Estimado cliente, con gusto le ayudamos.' });
+    const failing = toolCall('check_availability', { city: 'CARTAGENA', checkIn: '2026-12-15', nights: 2, rooms: [{ adults: 2 }] });
+    // El modelo devuelve las dos llamadas en el mismo turno: primero responde y luego una consulta que falla.
+    const both = { ...reply, tool_calls: [...reply.tool_calls!, ...failing.tool_calls!] };
+    const { deps, gateway, api, store } = setup('auto', [both]);
+    api.failWith = new Error('API caída');
+    const status = await processEmail(deps, makeEmail());
+    expect(status).toBe('replied');
+    expect(gateway.calls.filter((c) => c.method === 'reply')).toHaveLength(1);
+    expect(store.statusOf('m1')?.status).toBe('replied');
+    // Un segundo ciclo no vuelve a procesarlo ni a responder
+    expect(await processEmail(deps, makeEmail())).toBe('skipped');
+    expect(gateway.calls.filter((c) => c.method === 'reply')).toHaveLength(1);
+  });
+});

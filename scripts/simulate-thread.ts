@@ -32,7 +32,19 @@ const deps = {
     autocoreAccessKey: 'no-usado',
     autocoreSecretKey: 'no-usado',
   }),
-  llm: new OpenAiLlm(new OpenAI({ apiKey: env.OPENAI_API_KEY }), env.OPENAI_MODEL),
+  llm: (() => {
+    const inner = new OpenAiLlm(new OpenAI({ apiKey: env.OPENAI_API_KEY }), env.OPENAI_MODEL);
+    if (process.env.SIM_VERBOSE !== '1') return inner;
+    // Modo diagnóstico: muestra lo que responde el modelo en cada vuelta.
+    return {
+      async complete(messages: Parameters<typeof inner.complete>[0], tools: Parameters<typeof inner.complete>[1]) {
+        const reply = await inner.complete(messages, tools);
+        const calls = (reply.tool_calls ?? []).map((c) => `${c.function.name}(${c.function.arguments.slice(0, 80)})`).join(', ');
+        console.log(`    [modelo] texto=${JSON.stringify((reply.content ?? '').slice(0, 200))} llamadas=[${calls}]`);
+        return reply;
+      },
+    };
+  })(),
   policies: {},
   mode: 'dry-run' as const,
   signature: 'Atentamente,\n\nValeria Romi\nAsistente comercial de GEH Suites',
@@ -71,7 +83,9 @@ async function customerWrites(subject: string, body: string): Promise<string> {
   const actions = store.actionsFor(email.id);
   console.log(`--- decisión: ${status}`);
   console.log(`--- herramientas: ${actions.map((a) => a.tool).join(' -> ') || '(ninguna)'}`);
-  for (const a of actions.filter((x) => ['create_booking', 'cancel_booking', 'generate_payment_link'].includes(x.tool))) {
+  const detailed = ['create_booking', 'cancel_booking', 'generate_payment_link'];
+  const verbose = process.env.SIM_VERBOSE === '1';
+  for (const a of actions.filter((x) => verbose || detailed.includes(x.tool))) {
     console.log(`    ${a.tool} args=${a.args.slice(0, 350)}\n    resultado=${a.result.slice(0, 350)}`);
   }
   console.log(`--- respuesta que enviaría:\n${lastReply}`);

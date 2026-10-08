@@ -75,3 +75,29 @@ describe('buildSystemPrompt: confirmación de reserva sin datos sensibles', () =
     expect(p).toContain('NO informes el estado de la reserva, el valor total ni los pagos o prepagos');
   });
 });
+
+describe('buildSystemPrompt: información general', () => {
+  it('pide responder con una sola consulta y no repetirla', () => {
+    expect(buildSystemPrompt('2026-10-08')).toContain('no repitas la consulta; con una sola consulta basta');
+  });
+});
+
+describe('buildSystemPrompt: no consultar de más', () => {
+  it('pide cotizar tras la disponibilidad sin consultar información no solicitada', () => {
+    expect(buildSystemPrompt('2026-10-08')).toContain('no consultes información adicional (parqueadero, eventos, listas de hoteles) que el cliente no pidió');
+  });
+});
+
+describe('buildSystemPrompt: plan por defecto', () => {
+  it('explica que la herramienta ya filtra por Solo Desayuno e informa los otros planes', () => {
+    const p = buildSystemPrompt('2026-10-08');
+    expect(p).toContain('otherPlansAvailableByHotel');
+    expect(p).toContain('vuelve a consultar con el parámetro plan');
+  });
+});
+
+describe('buildSystemPrompt: idioma', () => {
+  it('responde en el idioma del cliente', () => {
+    expect(buildSystemPrompt('2026-10-08')).toContain('Responde en el mismo idioma en que escribe el cliente');
+  });
+});

@@ -37,27 +37,51 @@ export interface RunAgentOptions {
   userContent: string;
   maxIterations: number;
   onToolCall?: (name: string, args: string, result: unknown) => void;
+  /** Se evalúa tras cada ronda de herramientas; si es true el agente termina sin pedir otra vuelta al modelo. */
+  shouldStop?: () => boolean;
+  /** Máximo de llamadas por herramienta en una misma ejecución; al alcanzarlo la herramienta se retira. */
+  callLimits?: Record<string, number>;
 }
 
 export async function runAgent(opts: RunAgentOptions): Promise<void> {
-  const toolDefs = toOpenAiTools(opts.tools);
   const byName = new Map(opts.tools.map((t) => [t.name, t]));
   const messages: ChatMessage[] = [
     { role: 'system', content: opts.systemPrompt },
     { role: 'user', content: opts.userContent },
   ];
 
+  const executed = new Set<string>();
+  const callCounts = new Map<string, number>();
+  const removed = new Set<string>();
+
   for (let i = 0; i < opts.maxIterations; i++) {
-    const reply = await opts.llm.complete(messages, toolDefs);
+    const offered = opts.tools.filter((t) => !removed.has(t.name));
+    const reply = await opts.llm.complete(messages, toOpenAiTools(offered));
     messages.push(reply);
     if (!reply.tool_calls?.length) return;
 
     for (const call of reply.tool_calls) {
       const tool = byName.get(call.function.name);
+      const signature = `${call.function.name}:${call.function.arguments}`;
       let result: unknown;
       if (!tool) {
         result = { error: `La herramienta "${call.function.name}" no existe` };
+      } else if (executed.has(signature)) {
+        // Evita bucles: el modelo repite la misma consulta en vez de responder.
+        result = {
+          error:
+            'Ya hiciste exactamente esta misma llamada y ya tienes su resultado. No la repitas: usa esa información y responde con reply_to_email, o usa escalate_to_human si no puedes resolverlo.',
+        };
+      } else if (removed.has(call.function.name)) {
+        result = {
+          error: `Ya usaste ${call.function.name} las veces permitidas. Con la información que tienes, responde con reply_to_email o usa escalate_to_human.`,
+        };
       } else {
+        executed.add(signature);
+        const used = (callCounts.get(call.function.name) ?? 0) + 1;
+        callCounts.set(call.function.name, used);
+        const limit = opts.callLimits?.[call.function.name];
+        if (limit !== undefined && used >= limit) removed.add(call.function.name);
         try {
           result = await tool.execute(call.function.arguments, opts.ctx);
         } catch (err) {
@@ -69,6 +93,7 @@ export async function runAgent(opts: RunAgentOptions): Promise<void> {
       opts.onToolCall?.(call.function.name, call.function.arguments, result);
       messages.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(result) });
     }
+    if (opts.shouldStop?.()) return;
   }
   throw new AgentLimitError(opts.maxIterations);
 }

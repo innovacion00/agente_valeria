@@ -20,7 +20,8 @@ export const checkAvailabilityTool = defineTool({
     'Consulta disponibilidad y tarifas por ciudad (siempre consulta toda la ciudad; hotel solo filtra). ' +
     'Cada elemento de rooms es UNA habitación y cada opción devuelta indica a qué habitación (roomIndex) corresponde. ' +
     'Los precios son el total de la estadía por habitación. Solo Aixo Suites, Axis Inn, Windsor House, Madisson Inn y Sansiraka ' +
-    'tienen planes distintos a Solo Desayuno. Guarda roomId y rateId: se necesitan para reservar.',
+    'tienen planes distintos a Solo Desayuno. Sin plan indicado devuelve solo Solo Desayuno e informa en otherPlansAvailableByHotel qué otros planes existen; ' +
+    'para cotizar Media Pensión o Pensión Completa vuelve a consultar con el parámetro plan. Guarda roomId y rateId: se necesitan para reservar.',
   schema: z.object({
     city: cityEnum,
     hotel: hotelEnum.optional(),
@@ -36,10 +37,19 @@ export const checkAvailabilityTool = defineTool({
       ...args,
       rooms: args.rooms.map((r) => ({ adults: r.adults, childrenAges: r.childrenAges ?? [] })),
     });
-    const options = result.options
-      .filter((o) => HOTELS[o.hotel].multiPlan || o.plan === 'SOLO_DESAYUNO')
-      .map((o) => ({ ...o, hotelName: HOTELS[o.hotel].name }));
-    return { checkIn: args.checkIn, nights: args.nights, options };
+    const available = result.options.filter((o) => HOTELS[o.hotel].multiPlan || o.plan === 'SOLO_DESAYUNO');
+    // Regla de negocio: sin plan indicado se muestra solo Solo Desayuno y se avisa de los demás planes.
+    const planShown = args.plan ?? 'SOLO_DESAYUNO';
+    const options = available.filter((o) => o.plan === planShown).map((o) => ({ ...o, hotelName: HOTELS[o.hotel].name }));
+    const otherPlansByHotel: Record<string, string[]> = {};
+    if (!args.plan) {
+      for (const o of available) {
+        if (o.plan === 'SOLO_DESAYUNO') continue;
+        const name = HOTELS[o.hotel].name;
+        otherPlansByHotel[name] = [...new Set([...(otherPlansByHotel[name] ?? []), o.plan])];
+      }
+    }
+    return { checkIn: args.checkIn, nights: args.nights, planShown, otherPlansAvailableByHotel: otherPlansByHotel, options };
   },
 });
 

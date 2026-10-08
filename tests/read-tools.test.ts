@@ -20,17 +20,38 @@ describe('check_availability', () => {
     expect(r.nights).toBe(2);
   });
 
-  it('drops non-breakfast plans for hotels that are not multi-plan', async () => {
+  const mixed = () => [
+    makeOption(),
+    makeOption({ plan: 'MEDIA_PENSION' }), // Azuan no es multi-plan: se descarta
+    makeOption({ hotel: 'AIXO', plan: 'SOLO_DESAYUNO' }),
+    makeOption({ hotel: 'AIXO', plan: 'MEDIA_PENSION' }),
+    makeOption({ hotel: 'AIXO', plan: 'PENSION_COMPLETA' }),
+  ];
+  type Out = {
+    planShown: string;
+    options: { hotel: string; plan: string }[];
+    otherPlansAvailableByHotel: Record<string, string[]>;
+  };
+
+  it('without a plan shows only Solo Desayuno and reports the other plans per hotel', async () => {
     const ctx = makeCtx();
-    ctx.api.availability = {
-      options: [
-        makeOption(),
-        makeOption({ plan: 'MEDIA_PENSION' }),
-        makeOption({ hotel: 'AIXO', plan: 'MEDIA_PENSION' }),
-      ],
-    };
-    const r = (await checkAvailabilityTool.execute(args, ctx)) as { options: { hotel: string; plan: string }[] };
-    expect(r.options.map((o) => `${o.hotel}:${o.plan}`)).toEqual(['AZUAN:SOLO_DESAYUNO', 'AIXO:MEDIA_PENSION']);
+    ctx.api.availability = { options: mixed() };
+    const r = (await checkAvailabilityTool.execute(args, ctx)) as Out;
+    expect(r.planShown).toBe('SOLO_DESAYUNO');
+    expect(r.options.map((o) => `${o.hotel}:${o.plan}`)).toEqual(['AZUAN:SOLO_DESAYUNO', 'AIXO:SOLO_DESAYUNO']);
+    expect(r.otherPlansAvailableByHotel).toEqual({ 'Aixo Suites': ['MEDIA_PENSION', 'PENSION_COMPLETA'] });
+  });
+
+  it('with a plan shows only that plan, and never for hotels that are not multi-plan', async () => {
+    const ctx = makeCtx();
+    ctx.api.availability = { options: mixed() };
+    const r = (await checkAvailabilityTool.execute(
+      JSON.stringify({ city: 'CARTAGENA', checkIn: '2026-12-15', nights: 2, rooms: [{ adults: 2 }], plan: 'MEDIA_PENSION' }),
+      ctx,
+    )) as Out;
+    expect(r.planShown).toBe('MEDIA_PENSION');
+    expect(r.options.map((o) => `${o.hotel}:${o.plan}`)).toEqual(['AIXO:MEDIA_PENSION']);
+    expect(r.otherPlansAvailableByHotel).toEqual({});
   });
 
   it('rejects invalid dates', async () => {
