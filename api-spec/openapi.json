@@ -1,0 +1,2173 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "GEH Suites API",
+    "version": "1.0.0",
+    "description": "API de **disponibilidad de habitaciones**, **creacion de reservas** y\n**links de pago** de GEH Suites.\n\nTodos los endpoints aceptan y devuelven `application/json`.\nEl API no requiere autenticacion en el lado del servidor: las credenciales\ndel motor de reservas viven en el servidor y nunca se exponen.\n\n---\n\n## Como integrar (flujo recomendado)\n\n**Opcion A — buscar por hotel**\n\n1. `POST /api/availability` con `hotelId`, fechas y ocupacion\n2. El huesped elige habitacion y tarifa (`roomId` + `rateId`)\n3. `POST /api/booking` con esos valores en `reservation.roomsData[]`\n\n**Opcion B — buscar por ciudad**\n\n1. `POST /api/availability/city` con `city` y `layout[]`\n2. La respuesta trae los hoteles de la ciudad con `roomcloud_id`\n3. `POST /api/booking` usando ese `roomcloud_id` como `hotel_id`\n\n**Cobrar**\n\n- `POST /api/booking` con `send_link: true` → Autocore envia el link al correo del huesped\n- O bien `POST /api/availability/payment-link` para generar el link tu mismo\n\n---\n\n## Importante: hay dos catalogos de hoteles\n\n| Contexto | Campo | Origen | Ejemplo |\n|---|---|---|---|\n| Disponibilidad y reservas | `hotelId` / `reservation.hotel_id` | **RoomCloud (PMS)** | `13645` |\n| Links de pago | `hotel_id` | **Autocore** | `9` |\n\nLos identificadores **no son intercambiables**. Cada endpoint documenta cual usa.\n\n---\n\nRespuestas de ejemplo en los cuerpos son reales y se pueden copiar.\nUsa el boton **Try it out** para llamar a la API desde este navegador.\n",
+    "contact": {
+      "name": "Equipo GEH Suites",
+      "email": "info@gehsuites.com"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://webhook.gehsuitesapps.com",
+      "description": "Produccion"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Disponibilidad",
+      "description": "Consulta de tarifas y habitaciones disponibles"
+    },
+    {
+      "name": "Reservas",
+      "description": "Creacion de reservas"
+    },
+    {
+      "name": "Pagos",
+      "description": "Links de pago programados"
+    },
+    {
+      "name": "PMS",
+      "description": "Confirmacion de reservas directamente en el PMS del hotel"
+    }
+  ],
+  "paths": {
+    "/api/availability": {
+      "post": {
+        "tags": [
+          "Disponibilidad"
+        ],
+        "summary": "Consultar disponibilidad por hotel",
+        "description": "Devuelve las habitaciones y tarifas disponibles para una fecha, un numero de\nnoches y una ocupacion, en un hotel concreto.\n\nDel response usa `roomId` y `rateId` para crear la reserva.\n",
+        "operationId": "consultarDisponibilidad",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AvailabilityRequest"
+              },
+              "examples": {
+                "conNinos": {
+                  "summary": "2 adultos y 2 ninos (7 y 10 anios)",
+                  "value": {
+                    "adults": 2,
+                    "childrenAges": "7,10",
+                    "nights": 3,
+                    "checkin": "2026-12-01",
+                    "hotelId": 13645
+                  }
+                },
+                "sinNinos": {
+                  "summary": "Solo adultos (childrenAges en 0)",
+                  "value": {
+                    "adults": 2,
+                    "childrenAges": "0",
+                    "nights": 2,
+                    "checkin": "2026-12-01",
+                    "hotelId": 13645
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Habitaciones y tarifas disponibles (respuesta de Autocore tal cual)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AvailabilityResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ErrorGenerico"
+          }
+        }
+      }
+    },
+    "/api/availability/city": {
+      "post": {
+        "tags": [
+          "Disponibilidad"
+        ],
+        "summary": "Consultar disponibilidad por ciudad",
+        "description": "Consulta la disponibilidad de **todos los hoteles de una misma ciudad** en una\nsola llamada.\n\n`city` es **case-sensitive**: debe ir en mayusculas.\n\nCada hotel de la respuesta trae `roomcloud_id`, que es el valor a usar en\n`POST /api/booking` como `hotel_id`.\n",
+        "operationId": "consultarDisponibilidadPorCiudad",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CityAvailabilityRequest"
+              },
+              "examples": {
+                "cartagena": {
+                  "summary": "Cartagena, 6 noches, 2 adultos",
+                  "value": {
+                    "checkin": "2026-10-29",
+                    "nights": 6,
+                    "city": "CARTAGENA",
+                    "layout": [
+                      {
+                        "adults": "2",
+                        "children_ages": []
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Hoteles de la ciudad con su disponibilidad",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CityHotelAvailability"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Faltan campos requeridos o la ciudad no es valida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MensajeError"
+                },
+                "example": {
+                  "message": "checkin, nights, city y layout son requeridos"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ErrorGenerico"
+          }
+        }
+      }
+    },
+    "/api/booking": {
+      "post": {
+        "tags": [
+          "Reservas"
+        ],
+        "summary": "Crear reserva",
+        "description": "Crea la reserva en el motor Autocore.\n\nLa reserva queda **pendiente de pago**. El pago se confirma por webhook desde\nAutocore al servidor; tu integracion no necesita recibir esa notificacion.\n\nUsa el `roomId` y el `rateId` devueltos por `/api/availability` o\n`/api/availability/city`. `hotel_id` es el **`roomcloud_id`** del hotel.\n",
+        "operationId": "crearReserva",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookingRequest"
+              },
+              "examples": {
+                "conLinkDePago": {
+                  "summary": "Reserva de 3 noches enviando link de pago al correo",
+                  "value": {
+                    "reservation": {
+                      "hotel_id": "13645",
+                      "firstName": "Juan",
+                      "lastName": "Pérez",
+                      "email": "juan@correo.com",
+                      "telephone": "+573001234567",
+                      "checkin": "2026-12-01",
+                      "checkout": "2026-12-04",
+                      "nights": "3",
+                      "adults": "2",
+                      "children": "0",
+                      "rooms": "1",
+                      "roomsData": [
+                        {
+                          "id": "83421",
+                          "rateId": "51461",
+                          "quantity": "1",
+                          "adults": "2",
+                          "children": "0",
+                          "checkin": "2026-12-01",
+                          "checkout": "2026-12-04",
+                          "currency": "COP"
+                        }
+                      ],
+                      "city": "Bogotá",
+                      "country": "CO",
+                      "currency": "COP",
+                      "notes": "Cliente prefiere piso alto"
+                    },
+                    "send_link": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Reserva registrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingResponse"
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "msg": "Reserva registrada exitosamente. Por favor realice su pago para confirmar la reserva",
+                    "chatbot_id": "CB3E9AE80E"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Falta `reservation` o `reservation.hotel_id`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MensajeError"
+                },
+                "example": {
+                  "message": "reservation y reservation.hotel_id son requeridos"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error creando la reserva",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingErrorResponse"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Error creando la reserva",
+                  "error": "Error creando reserva en Autocore (400): detalle del proveedor"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/availability/payment-link": {
+      "post": {
+        "tags": [
+          "Pagos"
+        ],
+        "summary": "Generar link de pago",
+        "description": "Genera un link de pago programado en Autocore (`POST /v2/links/schedule/`),\nsin necesidad de una reserva previa.\n\nA diferencia de `POST /api/booking`, este endpoint **no usa RoomCloud**:\naqui `hotel_id` es el **identificador de Autocore**.\n\nEl link se entrega como `link` / `data.url` en la respuesta. Envialo al huesped\npor el canal que prefieras (SMS, correo, chatbot, app).\n",
+        "operationId": "generarLinkDePago",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentLinkRequest"
+              },
+              "examples": {
+                "completo": {
+                  "summary": "Cobro total de una estadia",
+                  "value": {
+                    "hotel_id": 9,
+                    "guest_name": "Rous Von",
+                    "email": "rous@correo.com",
+                    "phone": "573001111111",
+                    "amount": "725000",
+                    "booking_dates": "2026-12-01 - 2026-12-04",
+                    "description": "Reserva de 3 noches",
+                    "external_ref_id": "ORDER-123",
+                    "available_hours": 3652,
+                    "temp_webhook_url": "https://webhook.gehsuitesapps.com/api/autocore/update/pago",
+                    "reservation_id": "LOC-XYZ"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Link generado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentLinkResponse"
+                },
+                "example": {
+                  "success": true,
+                  "message": "Link de pago generado correctamente",
+                  "link": "https://pay.autocore.pro/xxxx",
+                  "data": {
+                    "url": "https://pay.autocore.pro/xxxx",
+                    "code": "xxxx"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Faltan campos requeridos, o el `source` no esta habilitado en Autocore",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/MensajeError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AutocoreError"
+                    }
+                  ]
+                },
+                "examples": {
+                  "faltantes": {
+                    "summary": "Campos requeridos ausentes",
+                    "value": {
+                      "success": false,
+                      "message": "hotel_id, guest_name, email, amount, booking_dates y external_ref_id son requeridos"
+                    }
+                  },
+                  "sourceInvalido": {
+                    "summary": "source no habilitado para la cuenta",
+                    "value": {
+                      "code": 0,
+                      "message": "Error http: 400",
+                      "detail": "El origen indicado no pertenece al usuario."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error generando el link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MensajeError"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Error generando link de pago",
+                  "error": "Error generando link de pago en Autocore"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pms/buscar-reserva": {
+      "post": {
+        "tags": [
+          "PMS"
+        ],
+        "summary": "Confirmar si una reserva existe en el PMS",
+        "description": "Verifica en el **PMS del hotel** si una reserva ya esta registrada, usando el\nlocalizador y el nombre del titular.\n\nA diferencia del resto de endpoints, este consulta directamente al PMS, no a\nAutocore. Cada hotel tiene su propia instancia del PMS en una IP distinta: el\nservicio recibe el `hotelId` y resuelve internamente a que hotel consultar, asi\nque el integrador no necesita conocer IPs ni autenticarse.\n\n**Ambos campos son obligatorios para el PMS.** Si falta alguno, el PMS rechaza\nla consulta.\n\n---\n\n### ⚠️ Un localizador puede tener varias reservas\n\nEl PMS devuelve un **array** en `data.result[]`. El mismo localizador puede\ntener mas de un registro, y no todos estan vigentes. Ejemplo real (Aixo,\n`RES003773-21365`):\n\n| `reservaId` | `reservaEstado` |\n|---|---|\n| `66235` | `Cancelada` |\n| `66237` | `Check In` |\n\nPor eso la respuesta trae `totalReservas` y `estados`: revisa los estados antes\nde dar por confirmada una reserva. Usar solo `encontrada: true` puede llevarte a\nconfirmar una reserva **cancelada**.\n\n---\n\n### Otros detalles del PMS que conviene conocer\n\n- **El `localizador` puede coincidir con dos campos distintos.** En Aixo coincide\n  con `reservaLocator` (`RES003773-21365`); en Avexi coincide con `reservaCode`\n  (`4QLUAX`) y `reservaLocator` viene **vacio**. No asumas uno u otro.\n- **`reservaEstado` no tiene casing uniforme**: conviven `GARANTIZADA` y\n  `Check In`. Compara sin distinguir mayusculas.\n- **`reservaCancelada: \"2000-01-01T00:00:00\"`** es un valor centinela, significa\n  que la reserva **no** esta cancelada.\n- **`acuerdos`** es texto libre con el detalle del tariff y las notas del agente.\n\n---\n\n### Como se interpretan las respuestas\n\n| HTTP | `success` | `encontrada` | Significado |\n|---|---|---|---|\n| `200` | `true` | `true` | La reserva **existe** en el PMS (revisar `estados`) |\n| `200` | `true` | `false` | La reserva **no existe** (o no coincide el nombre) |\n| `400` | `false` | — | Faltan parametros, o el hotel no tiene PMS |\n| `502` | `false` | — | El PMS no respondio (caido, sin red, timeout) |\n\n\"No encontrada\" se responde con `200` y `encontrada: false` a proposito: es un\nresultado valido, no un fallo de la llamada.\n",
+        "operationId": "confirmarReservaEnPms",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmsBusquedaRequest"
+              },
+              "examples": {
+                "unaReserva": {
+                  "summary": "Coincide con reservaCode (Avexi)",
+                  "value": {
+                    "hotelId": 13644,
+                    "localizador": "4QLUAX",
+                    "nombre": "YETSENIA"
+                  }
+                },
+                "variasReservas": {
+                  "summary": "Un localizador con varias reservas (Aixo)",
+                  "value": {
+                    "hotelId": 13633,
+                    "localizador": "RES003773-21365",
+                    "nombre": "dario"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Consulta ejecutada (mire `encontrada` y `estados`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PmsBusquedaResponse"
+                },
+                "examples": {
+                  "unaReserva": {
+                    "summary": "Una sola reserva, vigente (respuesta real de Avexi)",
+                    "value": {
+                      "success": true,
+                      "encontrada": true,
+                      "totalReservas": 1,
+                      "estados": [
+                        "GARANTIZADA"
+                      ],
+                      "message": "Reserva 4QLUAX encontrada en el PMS de Hotel Avexi Suites (1 registro(s): GARANTIZADA)",
+                      "hotel": {
+                        "hotelId": 13644,
+                        "nombre": "Hotel Avexi Suites"
+                      },
+                      "data": {
+                        "isSuccess": true,
+                        "message": "Consulta exitosa",
+                        "json": null,
+                        "result": [
+                          {
+                            "hotel": "HOTEL AVEXI",
+                            "titular": "YETSENIA ALVAREZ GOMEZ",
+                            "checkIn": "2026-10-03T00:00:00",
+                            "checkOut": "2026-10-08T00:00:00",
+                            "canalVenta": "DIRECTO RESERVAS",
+                            "reservaLocator": "",
+                            "reservaId": 41258,
+                            "reservaCode": "4QLUAX",
+                            "reservaCreada": "2026-08-28T14:26:44",
+                            "reservaEstado": "GARANTIZADA",
+                            "reservaCancelada": "2000-01-01T00:00:00",
+                            "price": 0,
+                            "prepagada": 0,
+                            "pagoHuesped": 0,
+                            "acuerdos": "hab triple- 2 adultos 1 menor (14 años) - valor de $245.000 + IVA - Pago en validacion de 730.000 COP"
+                          }
+                        ],
+                        "comanda": 0,
+                        "lsComPrinter": [],
+                        "lsVoucherPrinter": []
+                      }
+                    }
+                  },
+                  "variasReservas": {
+                    "summary": "Mismo localizador, una cancelada y otra en Check In",
+                    "value": {
+                      "success": true,
+                      "encontrada": true,
+                      "totalReservas": 2,
+                      "estados": [
+                        "Cancelada",
+                        "Check In"
+                      ],
+                      "message": "Reserva RES003773-21365 encontrada en el PMS de Hotel Aixo Suites (2 registro(s): Cancelada, Check In)",
+                      "hotel": {
+                        "hotelId": 13633,
+                        "nombre": "Hotel Aixo Suites"
+                      },
+                      "data": {
+                        "isSuccess": true,
+                        "message": "Consulta exitosa",
+                        "json": null,
+                        "result": [
+                          {
+                            "hotel": "AIXO SUITES",
+                            "titular": "DARIO VICTOR MAZZURRA",
+                            "checkIn": "2026-08-06T00:00:00",
+                            "checkOut": "2026-08-07T00:00:00",
+                            "canalVenta": "Omnibees",
+                            "reservaLocator": "RES003773-21365",
+                            "reservaId": 66235,
+                            "reservaCode": "2Uz31P",
+                            "reservaCreada": "2026-08-06T13:35:26",
+                            "reservaEstado": "Cancelada",
+                            "reservaCancelada": "2026-08-08T08:02:16.417",
+                            "price": 0,
+                            "prepagada": 0,
+                            "pagoHuesped": 0,
+                            "acuerdos": "Hab doble vista a la ciudad 2pax tarifa x noche $148.499"
+                          },
+                          {
+                            "hotel": "AIXO SUITES",
+                            "titular": "DARIO VICTOR MAZZURRA",
+                            "checkIn": "2026-08-06T00:00:00",
+                            "checkOut": "2026-08-07T00:00:00",
+                            "canalVenta": "Omnibees",
+                            "reservaLocator": "RES003773-21365",
+                            "reservaId": 66237,
+                            "reservaCode": "l3BScKIGA",
+                            "reservaCreada": "2000-01-01T00:00:00",
+                            "reservaEstado": "Check In",
+                            "reservaCancelada": "2000-01-01T00:00:00",
+                            "price": 0,
+                            "prepagada": 0,
+                            "pagoHuesped": 0,
+                            "acuerdos": "1 Doble vista a la ciudad - 2 pax - US$46,56 x noche - Extras incluidos: Desayuno buffet"
+                          }
+                        ],
+                        "comanda": 0,
+                        "lsComPrinter": [],
+                        "lsVoucherPrinter": []
+                      }
+                    }
+                  },
+                  "noEncontrada": {
+                    "summary": "La reserva no existe (el PMS responde 200 con isSuccess false)",
+                    "value": {
+                      "success": true,
+                      "encontrada": false,
+                      "totalReservas": 0,
+                      "estados": [],
+                      "message": "Reserva inexistente según criterios de busqueda",
+                      "hotel": {
+                        "hotelId": 13645,
+                        "nombre": "Hotel Azuan Suites"
+                      },
+                      "data": {
+                        "isSuccess": false,
+                        "message": "Reserva inexistente según criterios de busqueda",
+                        "json": null,
+                        "result": null,
+                        "comanda": 0,
+                        "lsComPrinter": [],
+                        "lsVoucherPrinter": []
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Parametros invalidos o hotel sin instancia de PMS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PmsError"
+                },
+                "examples": {
+                  "faltantes": {
+                    "summary": "Falta localizador",
+                    "value": {
+                      "success": false,
+                      "message": "localizador es requerido",
+                      "hint": "localizador = codigo de reserva (ej. RES003773-21365); nombre = primer nombre o primer apellido del titular"
+                    }
+                  },
+                  "sinPms": {
+                    "summary": "El hotel no tiene instancia de PMS",
+                    "value": {
+                      "success": false,
+                      "message": "Bocagrande Cartagena no tiene instancia de PMS, no se puede confirmar su reserva"
+                    }
+                  },
+                  "hotelDesconocido": {
+                    "summary": "hotelId fuera del catalogo",
+                    "value": {
+                      "success": false,
+                      "message": "El hotel 999999 no existe en el catalogo"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "El PMS del hotel no respondio",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PmsError"
+                },
+                "example": {
+                  "success": false,
+                  "message": "No se pudo consultar el PMS de Hotel Azuan Suites",
+                  "error": "No se pudo conectar con el PMS del hotel 181.143.213.162: fetch failed"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pms/buscar-por-fecha": {
+      "post": {
+        "tags": [
+          "PMS"
+        ],
+        "summary": "Listar reservas de una fecha de check-in",
+        "description": "Lista todas las reservas de un hotel que hacen **check-in en la fecha indicada**.\nEs la alternativa a `/api/pms/buscar-reserva` para cuando **no se tiene el\nlocalizador** de la reserva.\n\n---\n\n### El nombre es opcional\n\nPuedes llamarlo solo con `hotelId` y `fecha`, y te devuelve todo lo que haya\npara ese dia. Si ademas mandas `nombre`, el resultado se reduce a las reservas\nque coincidan, lo cual es util cuando si conoces el titular.\n\nEl filtrado por nombre lo hace **este servicio, no el PMS**: el PMS ignora los\nparametros `nombre` y `owner` y siempre devuelve la fecha completa. Por eso la\nrespuesta trae `total` (cuantas hay en total) y `totalCoincidentes` (cuantas\npasaron el filtro), para que se vea si el filtro fue demasiado estricto.\n\n---\n\n### Cómo coincide el nombre\n\nLa comparación **ignora mayúsculas, acentos y la puntuación**, y cada palabra\nbuscada tiene que ser **prefijo** de alguna palabra del titular. Asi funcionan\nestas busquedas contra `ARIANA DENISE HERRERA PALACIOS`:\n\n| Busqueda | Coincide | Nota |\n|---|---|---|\n| `ARIANA HERRERA` | si | nombre y apellido |\n| `herrer` | si | prefijo del apellido, en minuscula |\n| `ARIANA DENISE` | si | dos nombres |\n| `PALACIOS HERRERA` | si | orden invertido |\n| `JIMENEZ` | si, en otra reserva | busca tambien `RINCON JIMENEZ` |\n\nSe puede buscar por nombre **o** por apellido, indistinto.\n\n---\n\n### ⚠️ Este listado NO trae el estado de la reserva\n\nA diferencia de `/api/pms/buscar-reserva`, el listado por fecha **no incluye\n`reservaEstado`**. Con solo estos datos no se puede saber si la reserva sigue\nvigente o si fue cancelada.\n\nPara confirmarla, toma el `locator` de cada resultado y llamalo a\n`POST /api/pms/buscar-reserva` con ese valor en `localizador`.\n\n---\n\n### Otros detalles del PMS\n\n- Una fecha sin reservas devuelve `total: 0` y `reservas: []` con HTTP `200`.\n- El `reservaId` de este listado es un **texto** (`\"1bo5Cs\"`), mientras que en\n  `/api/pms/buscar-reserva` es un **numero**. No son el mismo identificador:\n  para confirmar usa el `locator`.\n- `firstLastName` viene **vacio** en este listado; el nombre esta en `owner`.\n- Las fechas (`created`, `checkIn`, `checkOut`) vienen como `YYYY-MM-DD`, sin hora.\n",
+        "operationId": "listarReservasPorFecha",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PmsPorFechaRequest"
+              },
+              "examples": {
+                "soloFecha": {
+                  "summary": "Todas las reservas del dia",
+                  "value": {
+                    "hotelId": 13633,
+                    "fecha": "2026-08-24"
+                  }
+                },
+                "conTitular": {
+                  "summary": "Filtrar por titular (coincidencia flexible)",
+                  "value": {
+                    "hotelId": 13633,
+                    "fecha": "2026-08-24",
+                    "nombre": "herrer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Reservas de la fecha (puede ser un array vacio)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PmsPorFechaResponse"
+                },
+                "examples": {
+                  "sinFiltro": {
+                    "summary": "Dia completo (respuesta real de Aixo, recortada)",
+                    "value": {
+                      "success": true,
+                      "hotel": {
+                        "hotelId": 13633,
+                        "nombre": "Hotel Aixo Suites"
+                      },
+                      "fecha": "2026-08-24",
+                      "filtroNombre": null,
+                      "total": 12,
+                      "totalCoincidentes": 12,
+                      "reservas": [
+                        {
+                          "reservaId": "1bo5Cs",
+                          "firstLastName": "",
+                          "owner": "ARIANA DENISE HERRERA PALACIOS",
+                          "created": "2026-04-25",
+                          "checkIn": "2026-08-24",
+                          "checkOut": "2026-08-27",
+                          "locator": "5336792195",
+                          "salesChanel": "BOOKING",
+                          "phone": "+52 864 105 4230",
+                          "email": "dpalacios@uadc.edu.mx"
+                        },
+                        {
+                          "reservaId": "8D8W8i",
+                          "firstLastName": "",
+                          "owner": "YEDA SANTACRUZ",
+                          "created": "2026-06-08",
+                          "checkIn": "2026-08-24",
+                          "checkOut": "2026-08-29",
+                          "locator": "RES003072-21365",
+                          "salesChanel": "Omnibees",
+                          "phone": "3151234567",
+                          "email": ""
+                        }
+                      ],
+                      "aviso": "Este listado no incluye el estado de la reserva. Para confirmar si sigue vigente, usa POST /api/pms/buscar-reserva con el campo 'locator' de cada resultado."
+                    }
+                  },
+                  "conFiltro": {
+                    "summary": "Filtrado por apellido con prefijo",
+                    "value": {
+                      "success": true,
+                      "hotel": {
+                        "hotelId": 13633,
+                        "nombre": "Hotel Aixo Suites"
+                      },
+                      "fecha": "2026-08-24",
+                      "filtroNombre": "herrer",
+                      "total": 12,
+                      "totalCoincidentes": 1,
+                      "reservas": [
+                        {
+                          "reservaId": "1bo5Cs",
+                          "firstLastName": "",
+                          "owner": "ARIANA DENISE HERRERA PALACIOS",
+                          "created": "2026-04-25",
+                          "checkIn": "2026-08-24",
+                          "checkOut": "2026-08-27",
+                          "locator": "5336792195",
+                          "salesChanel": "BOOKING",
+                          "phone": "+52 864 105 4230",
+                          "email": "dpalacios@uadc.edu.mx"
+                        }
+                      ],
+                      "aviso": "Este listado no incluye el estado de la reserva. Para confirmar si sigue vigente, usa POST /api/pms/buscar-reserva con el campo 'locator' de cada resultado."
+                    }
+                  },
+                  "vacio": {
+                    "summary": "Fecha sin reservas",
+                    "value": {
+                      "success": true,
+                      "hotel": {
+                        "hotelId": 13633,
+                        "nombre": "Hotel Aixo Suites"
+                      },
+                      "fecha": "2030-01-01",
+                      "filtroNombre": null,
+                      "total": 0,
+                      "totalCoincidentes": 0,
+                      "reservas": [],
+                      "aviso": "Este listado no incluye el estado de la reserva. Para confirmar si sigue vigente, usa POST /api/pms/buscar-reserva con el campo 'locator' de cada resultado."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Parametros invalidos (falta hotelId, fecha ausente o con formato incorrecto)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PmsError"
+                },
+                "examples": {
+                  "fechaInvalida": {
+                    "summary": "Fecha con formato o valor incorrecto",
+                    "value": {
+                      "success": false,
+                      "message": "fecha invalida: \"basura\"",
+                      "hint": "Debe ser una fecha real en formato YYYY-MM-DD, por ejemplo 2026-08-24"
+                    }
+                  },
+                  "faltaFecha": {
+                    "summary": "Sin fecha",
+                    "value": {
+                      "success": false,
+                      "message": "fecha es requerido",
+                      "hint": "Formato YYYY-MM-DD, por ejemplo 2026-08-24"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "El PMS del hotel no respondio",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PmsError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pms/hoteles": {
+      "get": {
+        "tags": [
+          "PMS"
+        ],
+        "summary": "Hoteles que permiten confirmar reservas",
+        "description": "Lista los hoteles con instancia de PMS disponible, con su identificador de\nRoomCloud y la direccion del PMS. Util para validar antes de integrar.\n",
+        "operationId": "listarHotelesPms",
+        "responses": {
+          "200": {
+            "description": "Hoteles con PMS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "total": {
+                      "type": "integer",
+                      "example": 14
+                    },
+                    "timeoutMs": {
+                      "type": "integer",
+                      "example": 15000
+                    },
+                    "hoteles": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "hotelId": {
+                            "$ref": "#/components/schemas/HotelRoomcloud"
+                          },
+                          "nombre": {
+                            "type": "string",
+                            "example": "Hotel Azuan Suites"
+                          },
+                          "pms": {
+                            "type": "string",
+                            "example": "http://181.143.213.162:59000"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "responses": {
+      "ErrorGenerico": {
+        "description": "Error inesperado",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/MensajeError"
+            },
+            "example": {
+              "message": "Error obteniendo disponibilidad",
+              "error": "<detalle>"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "MensajeError": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "Mensaje legible del error"
+          },
+          "error": {
+            "type": "string",
+            "description": "Detalle tecnico (puede incluir texto del proveedor)"
+          }
+        }
+      },
+      "BookingErrorResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": false
+          },
+          "message": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "HotelRoomcloud": {
+        "description": "ID del hotel en el PMS **RoomCloud**. Es el que usan `/api/availability`\ny `/api/booking`. **No confundir con el ID de Autocore.**\n\n| `hotelId` | Hotel |\n|---|---|\n| `13645` | Hotel Azuan Suites |\n| `13633` | Hotel Aixo Suites |\n| `13644` | Hotel Avexi Suites |\n| `13643` | Hotel Marina Suites |\n| `14364` | Bocagrande Cartagena |\n| `17644` | Hotel Abi Inn |\n| `18004` | MT Hotel Windsor House Inn By GEH Suites |\n| `16255` | Madisson Inn Hotel Luxury Suites |\n| `17491` | Hotel Rodadero Inn |\n| `15740` | Hotel Sansiraka |\n| `19629` | Hotel Axis |\n| `21590` | Playa Salguero Hotel |\n| `13677` | Boquilla Suites |\n| `21980` | El Marques Hotel Boutique |\n| `23035` | Patio Corao Hotel Boutique |\n| `19608` | Hotel Zulita |\n",
+        "oneOf": [
+          {
+            "title": "Hotel Azuan Suites",
+            "type": "integer",
+            "enum": [
+              13645
+            ]
+          },
+          {
+            "title": "Hotel Aixo Suites",
+            "type": "integer",
+            "enum": [
+              13633
+            ]
+          },
+          {
+            "title": "Hotel Avexi Suites",
+            "type": "integer",
+            "enum": [
+              13644
+            ]
+          },
+          {
+            "title": "Hotel Marina Suites",
+            "type": "integer",
+            "enum": [
+              13643
+            ]
+          },
+          {
+            "title": "Bocagrande Cartagena",
+            "type": "integer",
+            "enum": [
+              14364
+            ]
+          },
+          {
+            "title": "Hotel Abi Inn",
+            "type": "integer",
+            "enum": [
+              17644
+            ]
+          },
+          {
+            "title": "MT Hotel Windsor House Inn By GEH Suites",
+            "type": "integer",
+            "enum": [
+              18004
+            ]
+          },
+          {
+            "title": "Madisson Inn Hotel Luxury Suites",
+            "type": "integer",
+            "enum": [
+              16255
+            ]
+          },
+          {
+            "title": "Hotel Rodadero Inn",
+            "type": "integer",
+            "enum": [
+              17491
+            ]
+          },
+          {
+            "title": "Hotel Sansiraka",
+            "type": "integer",
+            "enum": [
+              15740
+            ]
+          },
+          {
+            "title": "Hotel Axis",
+            "type": "integer",
+            "enum": [
+              19629
+            ]
+          },
+          {
+            "title": "Playa Salguero Hotel",
+            "type": "integer",
+            "enum": [
+              21590
+            ]
+          },
+          {
+            "title": "Boquilla Suites",
+            "type": "integer",
+            "enum": [
+              13677
+            ]
+          },
+          {
+            "title": "El Marques Hotel Boutique",
+            "type": "integer",
+            "enum": [
+              21980
+            ]
+          },
+          {
+            "title": "Patio Corao Hotel Boutique",
+            "type": "integer",
+            "enum": [
+              23035
+            ]
+          },
+          {
+            "title": "Hotel Zulita",
+            "type": "integer",
+            "enum": [
+              19608
+            ]
+          }
+        ]
+      },
+      "HotelAutocore": {
+        "description": "ID del hotel en **Autocore**. Es el que usa `/api/availability/payment-link`.\n**No confundir con el ID de RoomCloud.**\n\n| `hotel_id` | Hotel |\n|---|---|\n| `1` | Hotel Azuan Suites |\n| `2` | Hotel 1525 By GEH Suites |\n| `3` | Madisson Inn Hotel Luxury Suites |\n| `4` | Hotel Aixo Suites |\n| `5` | Hotel Abi Inn |\n| `6` | Hotel Avexi Suites |\n| `7` | Bocagrande Cartagena |\n| `8` | Hotel Rodadero Inn |\n| `9` | Hotel Marina Suites |\n| `10` | MT Hotel Windsor House Inn By GEH Suites |\n| `44` | Hotel Sansiraka |\n| `48` | Hotel Axis |\n| `56` | Hotel Boquilla Suites |\n| `123` | Playa Salguero Hotel |\n| `164` | El Marques Hotel Boutique |\n| `221` | Patio Corao Hotel Boutique |\n",
+        "oneOf": [
+          {
+            "title": "Hotel Azuan Suites",
+            "type": "integer",
+            "enum": [
+              1
+            ]
+          },
+          {
+            "title": "Hotel 1525 By GEH Suites",
+            "type": "integer",
+            "enum": [
+              2
+            ]
+          },
+          {
+            "title": "Madisson Inn Hotel Luxury Suites",
+            "type": "integer",
+            "enum": [
+              3
+            ]
+          },
+          {
+            "title": "Hotel Aixo Suites",
+            "type": "integer",
+            "enum": [
+              4
+            ]
+          },
+          {
+            "title": "Hotel Abi Inn",
+            "type": "integer",
+            "enum": [
+              5
+            ]
+          },
+          {
+            "title": "Hotel Avexi Suites",
+            "type": "integer",
+            "enum": [
+              6
+            ]
+          },
+          {
+            "title": "Bocagrande Cartagena",
+            "type": "integer",
+            "enum": [
+              7
+            ]
+          },
+          {
+            "title": "Hotel Rodadero Inn",
+            "type": "integer",
+            "enum": [
+              8
+            ]
+          },
+          {
+            "title": "Hotel Marina Suites",
+            "type": "integer",
+            "enum": [
+              9
+            ]
+          },
+          {
+            "title": "MT Hotel Windsor House Inn By GEH Suites",
+            "type": "integer",
+            "enum": [
+              10
+            ]
+          },
+          {
+            "title": "Hotel Sansiraka",
+            "type": "integer",
+            "enum": [
+              44
+            ]
+          },
+          {
+            "title": "Hotel Axis",
+            "type": "integer",
+            "enum": [
+              48
+            ]
+          },
+          {
+            "title": "Hotel Boquilla Suites",
+            "type": "integer",
+            "enum": [
+              56
+            ]
+          },
+          {
+            "title": "Playa Salguero Hotel",
+            "type": "integer",
+            "enum": [
+              123
+            ]
+          },
+          {
+            "title": "El Marques Hotel Boutique",
+            "type": "integer",
+            "enum": [
+              164
+            ]
+          },
+          {
+            "title": "Patio Corao Hotel Boutique",
+            "type": "integer",
+            "enum": [
+              221
+            ]
+          }
+        ]
+      },
+      "AvailabilityRequest": {
+        "type": "object",
+        "required": [
+          "adults",
+          "nights",
+          "checkin",
+          "hotelId"
+        ],
+        "properties": {
+          "adults": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Cantidad de adultos",
+            "example": 2
+          },
+          "childrenAges": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "description": "Edades de los ninos separadas por coma, sin espacios (`\"7,10\"`).\n\n**Cuando no hay ninos, enviar `0`.** Tambien se acepta omitir el campo\no enviarlo vacio: en esos casos el servidor lo normaliza a `0`.\n",
+            "example": "7,10"
+          },
+          "nights": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Numero de noches",
+            "example": 3
+          },
+          "checkin": {
+            "type": "string",
+            "format": "date",
+            "description": "Fecha de entrada",
+            "example": "2026-12-01"
+          },
+          "hotelId": {
+            "$ref": "#/components/schemas/HotelRoomcloud"
+          }
+        }
+      },
+      "AvailabilityResponse": {
+        "type": "object",
+        "description": "Respuesta de Autocore sin transformar.",
+        "properties": {
+          "total_count": {
+            "type": "integer",
+            "description": "Total de planes disponibles",
+            "example": 6
+          },
+          "adults": {
+            "type": "integer",
+            "example": 2
+          },
+          "children_ages": {
+            "type": "string",
+            "example": "7,10"
+          },
+          "available_rooms": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "roomId": {
+                  "type": "string",
+                  "description": "ID de la habitacion (va en `roomsData[].id`)",
+                  "example": "83421"
+                },
+                "roomName": {
+                  "type": "string",
+                  "example": "Habitacion Cuadruple standard con vista a la ciudad"
+                },
+                "count": {
+                  "type": "integer",
+                  "description": "Unidades disponibles de este tipo de habitacion",
+                  "example": 4
+                },
+                "products": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProductRate"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "ProductRate": {
+        "type": "object",
+        "description": "Una tarifa (plan) aplicable a una habitacion.",
+        "properties": {
+          "roomId": {
+            "type": "string",
+            "example": "83421"
+          },
+          "roomName": {
+            "type": "string",
+            "example": "Habitacion Cuadruple standard con vista a la ciudad[Standard]"
+          },
+          "roomType": {
+            "type": "string",
+            "example": "QUADRUPLE"
+          },
+          "rateId": {
+            "type": "string",
+            "description": "ID de la tarifa (va en `roomsData[].rateId`)",
+            "example": "51461"
+          },
+          "rateDescription": {
+            "type": "string",
+            "example": "Standard room with city view[Standard - BB]"
+          },
+          "boardType": {
+            "type": "string",
+            "nullable": true,
+            "description": "Codigo de alimentacion",
+            "example": "BB"
+          },
+          "boardTypeDescription": {
+            "type": "string",
+            "example": "ALOJAMIENTO Y DESAYUNO"
+          },
+          "refundable": {
+            "type": "string",
+            "description": "`partial` = reembolsable con condiciones,\n`none` = no reembolsable, `full` = reembolsable sin costo.\n",
+            "enum": [
+              "partial",
+              "none",
+              "full"
+            ]
+          },
+          "cancellationPolicy": {
+            "type": "string",
+            "description": "Texto de la politica de cancelacion"
+          },
+          "currency": {
+            "type": "string",
+            "example": "COP"
+          },
+          "trm": {
+            "type": "number",
+            "description": "Tasa de cambio USD → COP",
+            "example": 2792.92
+          },
+          "baseDailyAmounts": {
+            "type": "array",
+            "description": "Precio por noche (puede variar dia a dia)",
+            "items": {
+              "type": "object",
+              "properties": {
+                "day": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "amountBeforeTax": {
+                  "type": "number"
+                },
+                "amountAfterTax": {
+                  "type": "number"
+                },
+                "amountBeforeTaxUSD": {
+                  "type": "number"
+                },
+                "amountAfterTaxUSD": {
+                  "type": "number"
+                }
+              }
+            }
+          },
+          "baseRate": {
+            "type": "object",
+            "description": "Total de la estadia",
+            "properties": {
+              "amountBeforeTax": {
+                "type": "number"
+              },
+              "amountAfterTax": {
+                "type": "number",
+                "description": "Precio final total con impuestos"
+              },
+              "amountBeforeTaxUSD": {
+                "type": "number"
+              },
+              "amountAfterTaxUSD": {
+                "type": "number"
+              }
+            }
+          }
+        }
+      },
+      "CityAvailabilityRequest": {
+        "type": "object",
+        "required": [
+          "checkin",
+          "nights",
+          "city",
+          "layout"
+        ],
+        "properties": {
+          "checkin": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-10-29"
+          },
+          "nights": {
+            "type": "integer",
+            "minimum": 1,
+            "example": 6
+          },
+          "city": {
+            "type": "string",
+            "description": "Ciudad en **MAYUSCULAS**. Es case-sensitive.\n",
+            "enum": [
+              "CARTAGENA",
+              "BOGOTA",
+              "SANTA_MARTA"
+            ],
+            "example": "CARTAGENA"
+          },
+          "layout": {
+            "type": "array",
+            "description": "Ocupacion por habitacion.",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": [
+                "adults"
+              ],
+              "properties": {
+                "adults": {
+                  "type": "string",
+                  "description": "Adultos en esa habitacion, como texto",
+                  "example": "2"
+                },
+                "children_ages": {
+                  "type": "array",
+                  "description": "Edades de los ninos de esa habitacion. Vacio = sin ninos",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "integer"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "CityHotelAvailability": {
+        "type": "object",
+        "properties": {
+          "hotel": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "description": "ID interno de Autocore. **Solo referencial**, no usar para reservar",
+                "example": 123
+              },
+              "name": {
+                "type": "string",
+                "example": "Playa Salguero Hotel"
+              },
+              "roomcloud_id": {
+                "type": "string",
+                "description": "ID RoomCloud del hotel (va en `/api/booking` como `hotel_id`)",
+                "example": "21590"
+              },
+              "city": {
+                "type": "string",
+                "example": "SANTA_MARTA"
+              },
+              "largest_room_beds": {
+                "type": "integer",
+                "description": "Capacidad maxima de camas del hotel",
+                "example": 5
+              }
+            }
+          },
+          "availability": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "adults": {
+                  "type": "integer"
+                },
+                "children_ages": {
+                  "type": "array",
+                  "nullable": true,
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                "total_count": {
+                  "type": "integer",
+                  "description": "Total de planes disponibles. `0` significa sin disponibilidad"
+                },
+                "available_rooms": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "roomId": {
+                        "type": "string"
+                      },
+                      "roomName": {
+                        "type": "string"
+                      },
+                      "beds": {
+                        "type": "integer",
+                        "description": "Capacidad maxima de camas de la habitacion"
+                      },
+                      "adults": {
+                        "type": "integer"
+                      },
+                      "children_ages": {
+                        "type": "array",
+                        "nullable": true,
+                        "items": {
+                          "type": "integer"
+                        }
+                      },
+                      "count": {
+                        "type": "integer"
+                      },
+                      "products": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/components/schemas/ProductRate"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "BookingRequest": {
+        "type": "object",
+        "required": [
+          "reservation"
+        ],
+        "properties": {
+          "reservation": {
+            "$ref": "#/components/schemas/Reservation"
+          },
+          "agency": {
+            "$ref": "#/components/schemas/Agency"
+          },
+          "send_link": {
+            "type": "boolean",
+            "default": false,
+            "description": "Si `true`, Autocore envia el link de pago al correo del huesped"
+          }
+        }
+      },
+      "Reservation": {
+        "type": "object",
+        "required": [
+          "hotel_id",
+          "firstName",
+          "lastName",
+          "email",
+          "telephone",
+          "checkin",
+          "checkout",
+          "nights",
+          "adults",
+          "children",
+          "rooms",
+          "roomsData",
+          "currency"
+        ],
+        "properties": {
+          "hotel_id": {
+            "type": "string",
+            "description": "`roomcloud_id` del hotel (ver catalogo), como texto",
+            "example": "13645"
+          },
+          "firstName": {
+            "type": "string",
+            "example": "Juan"
+          },
+          "lastName": {
+            "type": "string",
+            "example": "Pérez"
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "description": "Si va vacio se envia como `\"\"`"
+          },
+          "telephone": {
+            "type": "string",
+            "example": "+573001234567"
+          },
+          "checkin": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-01"
+          },
+          "checkout": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-04"
+          },
+          "nights": {
+            "type": "string",
+            "description": "Numero de noches, como texto",
+            "example": "3"
+          },
+          "adults": {
+            "type": "string",
+            "example": "2"
+          },
+          "children": {
+            "type": "string",
+            "example": "0"
+          },
+          "children_ages": {
+            "type": "string",
+            "description": "Edades separadas por coma",
+            "example": "7,10"
+          },
+          "rooms": {
+            "type": "string",
+            "description": "Total de habitaciones, como texto",
+            "example": "1"
+          },
+          "roomsData": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/RoomData"
+            }
+          },
+          "city": {
+            "type": "string",
+            "example": "Bogotá"
+          },
+          "country": {
+            "type": "string",
+            "description": "Codigo ISO de pais",
+            "example": "CO"
+          },
+          "currency": {
+            "type": "string",
+            "example": "COP"
+          },
+          "notes": {
+            "type": "string",
+            "description": "Notas internas"
+          }
+        }
+      },
+      "RoomData": {
+        "type": "object",
+        "required": [
+          "id",
+          "rateId",
+          "quantity",
+          "adults",
+          "checkin",
+          "checkout",
+          "currency"
+        ],
+        "description": "Una habitacion concreta de la reserva.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "`roomId` de la respuesta de disponibilidad",
+            "example": "83421"
+          },
+          "rateId": {
+            "type": "string",
+            "description": "`rateId` de la respuesta de disponibilidad",
+            "example": "51461"
+          },
+          "quantity": {
+            "type": "string",
+            "example": "1"
+          },
+          "adults": {
+            "type": "string",
+            "example": "2"
+          },
+          "children": {
+            "type": "string",
+            "example": "0"
+          },
+          "checkin": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-01"
+          },
+          "checkout": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-04"
+          },
+          "currency": {
+            "type": "string",
+            "example": "COP"
+          }
+        }
+      },
+      "Agency": {
+        "type": "object",
+        "properties": {
+          "is_agency": {
+            "type": "boolean",
+            "description": "Marca la reserva como de agencia"
+          },
+          "agency_type": {
+            "type": "number",
+            "description": "Tipo de agencia"
+          }
+        }
+      },
+      "BookingResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "msg": {
+                "type": "string",
+                "example": "Reserva registrada exitosamente. Por favor realice su pago para confirmar la reserva"
+              },
+              "chatbot_id": {
+                "type": "string",
+                "description": "Identificador de la reserva. Permite rastrear el estado del pago",
+                "example": "CB3E9AE80E"
+              }
+            }
+          }
+        }
+      },
+      "PaymentLinkRequest": {
+        "type": "object",
+        "required": [
+          "hotel_id",
+          "guest_name",
+          "email",
+          "amount",
+          "booking_dates",
+          "external_ref_id"
+        ],
+        "properties": {
+          "hotel_id": {
+            "$ref": "#/components/schemas/HotelAutocore"
+          },
+          "guest_name": {
+            "type": "string",
+            "description": "Nombre completo del huesped",
+            "example": "Rous Von"
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "example": "rous@correo.com"
+          },
+          "phone": {
+            "type": "string",
+            "description": "Telefono sin `+`",
+            "example": "573001111111"
+          },
+          "amount": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "description": "Monto a cobrar en COP. Para cobros parciales, envia el monto ya calculado.\n",
+            "example": "725000"
+          },
+          "booking_dates": {
+            "type": "string",
+            "description": "Rango de fechas de la estadia",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2} - \\d{4}-\\d{2}-\\d{2}$",
+            "example": "2026-12-01 - 2026-12-04"
+          },
+          "external_ref_id": {
+            "type": "string",
+            "description": "Tu identificador de orden. Se refleja en la notificacion de pago",
+            "example": "ORDER-123"
+          },
+          "description": {
+            "type": "string",
+            "description": "Concepto que ve el huesped. Si se omite se genera uno automatico"
+          },
+          "available_hours": {
+            "type": "integer",
+            "default": 3652,
+            "description": "Vigencia del link en horas. Usa `100` para cobros parciales de corta duracion",
+            "example": 3652
+          },
+          "source": {
+            "type": "string",
+            "default": "Bitrix24 GehSuites",
+            "description": "Identificador de origen. Debe estar habilitado para la cuenta en Autocore;\nde lo contrario responde `400 \"El origen indicado no pertenece al usuario.\"`\n"
+          },
+          "temp_webhook_url": {
+            "type": "string",
+            "format": "uri",
+            "description": "URL donde Autocore notificara el resultado del pago. Si se omite, se usa el\nconfigurado en el servidor.\n",
+            "example": "https://webhook.gehsuitesapps.com/api/autocore/update/pago"
+          },
+          "reservation_id": {
+            "type": "string",
+            "description": "Localizador o codigo de reserva (opcional)",
+            "example": "LOC-XYZ"
+          }
+        }
+      },
+      "PaymentLinkResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "message": {
+            "type": "string",
+            "example": "Link de pago generado correctamente"
+          },
+          "link": {
+            "type": "string",
+            "description": "URL del link de pago (mismo valor que `data.url`)",
+            "example": "https://pay.autocore.pro/xxxx"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "url": {
+                "type": "string",
+                "example": "https://pay.autocore.pro/xxxx"
+              },
+              "code": {
+                "type": "string",
+                "description": "Codigo corto del link",
+                "example": "xxxx"
+              }
+            }
+          }
+        }
+      },
+      "AutocoreError": {
+        "type": "object",
+        "description": "Error devuelto tal cual por Autocore.",
+        "properties": {
+          "code": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "example": 0
+          },
+          "message": {
+            "type": "string",
+            "example": "Error http: 400"
+          },
+          "detail": {
+            "type": "string",
+            "example": "El origen indicado no pertenece al usuario."
+          }
+        }
+      },
+      "PmsBusquedaRequest": {
+        "type": "object",
+        "required": [
+          "hotelId",
+          "localizador",
+          "nombre"
+        ],
+        "properties": {
+          "hotelId": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HotelRoomcloud"
+              }
+            ],
+            "description": "Hotel donde se busca la reserva. Solo los 14 hoteles con instancia de PMS\npueden consultarse; para el catalogo completo usa `GET /api/pms/hoteles`.\n"
+          },
+          "localizador": {
+            "type": "string",
+            "description": "Codigo de reserva en el PMS. **Obligatorio.**\nPuede coincidir con `reservaLocator` (p. ej. `RES003773-21365` en Aixo) o\ncon `reservaCode` (p. ej. `4QLUAX` en Avexi).\n",
+            "example": "4QLUAX"
+          },
+          "nombre": {
+            "type": "string",
+            "description": "Primer nombre o primer apellido del titular. **Obligatorio.**\nEl PMS no distingue mayusculas.\n",
+            "example": "YETSENIA"
+          }
+        }
+      },
+      "PmsBusquedaResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "description": "La consulta se pudo ejecutar contra el PMS",
+            "example": true
+          },
+          "encontrada": {
+            "type": "boolean",
+            "description": "El PMS devolvio al menos un registro con esos criterios",
+            "example": true
+          },
+          "totalReservas": {
+            "type": "integer",
+            "description": "Cuantos registros trae `data.result[]`. Puede ser mayor que 1: un mismo\nlocalizador puede tener varias reservas.\n",
+            "example": 2
+          },
+          "estados": {
+            "type": "array",
+            "description": "Estados distintos entre las reservas encontradas, para no dar por\nconfirmada una que este cancelada. **Casing no uniforme**: conviven\n`GARANTIZADA` y `Check In`.\n",
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "Cancelada",
+              "Check In"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "description": "Resultado, con el texto del propio PMS cuando no se encuentra"
+          },
+          "hotel": {
+            "type": "object",
+            "properties": {
+              "hotelId": {
+                "type": "integer",
+                "example": 13633
+              },
+              "nombre": {
+                "type": "string",
+                "example": "Hotel Aixo Suites"
+              }
+            }
+          },
+          "data": {
+            "$ref": "#/components/schemas/PmsRespuesta"
+          }
+        }
+      },
+      "PmsReserva": {
+        "type": "object",
+        "description": "Una reserva dentro de `data.result[]`.",
+        "properties": {
+          "hotel": {
+            "type": "string",
+            "example": "HOTEL AVEXI"
+          },
+          "titular": {
+            "type": "string",
+            "description": "Nombre completo del titular",
+            "example": "YETSENIA ALVAREZ GOMEZ"
+          },
+          "checkIn": {
+            "type": "string",
+            "example": "2026-10-03T00:00:00"
+          },
+          "checkOut": {
+            "type": "string",
+            "example": "2026-10-08T00:00:00"
+          },
+          "canalVenta": {
+            "type": "string",
+            "description": "Canal por el que entro la reserva",
+            "example": "DIRECTO RESERVAS"
+          },
+          "reservaLocator": {
+            "type": "string",
+            "description": "Localizador del PMS. **Puede venir vacio** si la busqueda coincidio con\n`reservaCode` (por ejemplo en Avexi).\n",
+            "example": "RES003773-21365"
+          },
+          "reservaId": {
+            "type": "integer",
+            "description": "Id interno de la reserva. Distingue registros del mismo localizador",
+            "example": 66237
+          },
+          "reservaCode": {
+            "type": "string",
+            "description": "Codigo de reserva",
+            "example": "l3BScKIGA"
+          },
+          "reservaCreada": {
+            "type": "string",
+            "example": "2026-08-06T13:35:26"
+          },
+          "reservaEstado": {
+            "type": "string",
+            "description": "Estado de la reserva. Valores observados: `GARANTIZADA`, `Confirmada`,\n`Check In`, `Cancelada`. **Casing no uniforme**: compara sin distinguir\nmayusculas.\n",
+            "example": "Check In"
+          },
+          "reservaCancelada": {
+            "type": "string",
+            "description": "Fecha de cancelacion. `\"2000-01-01T00:00:00\"` es un valor centinela: la\nreserva **no** esta cancelada.\n",
+            "example": "2000-01-01T00:00:00"
+          },
+          "price": {
+            "type": "number",
+            "example": 0
+          },
+          "prepagada": {
+            "type": "number",
+            "example": 0
+          },
+          "pagoHuesped": {
+            "type": "number",
+            "example": 0
+          },
+          "acuerdos": {
+            "type": "string",
+            "description": "Texto libre con el tariff, extras y notas del agente",
+            "example": "hab triple- 2 adultos 1 menor (14 años) - valor de $245.000 + IVA"
+          }
+        }
+      },
+      "PmsRespuesta": {
+        "type": "object",
+        "description": "Respuesta cruda del PMS, tal cual la devuelve. El PMS responde **HTTP 200**\nincluso cuando la reserva no existe (`isSuccess: false`), por eso se expone\nsin transformar.\n",
+        "properties": {
+          "isSuccess": {
+            "type": "boolean",
+            "example": true
+          },
+          "message": {
+            "type": "string",
+            "example": "Consulta exitosa"
+          },
+          "json": {
+            "nullable": true,
+            "description": "Carga util del PMS (siempre `null` en las consultas probadas)"
+          },
+          "result": {
+            "type": "array",
+            "nullable": true,
+            "description": "Reservas encontradas. **Es un array** y puede traer mas de un registro para\nel mismo localizador.\n",
+            "items": {
+              "$ref": "#/components/schemas/PmsReserva"
+            }
+          },
+          "comanda": {
+            "type": "integer",
+            "example": 0
+          },
+          "lsComPrinter": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "Comprobantes de impresion"
+          },
+          "lsVoucherPrinter": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "Vouchers de impresion"
+          }
+        }
+      },
+      "PmsPorFechaRequest": {
+        "type": "object",
+        "required": [
+          "hotelId",
+          "fecha"
+        ],
+        "properties": {
+          "hotelId": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HotelRoomcloud"
+              }
+            ],
+            "description": "Hotel cuyas reservas se van a listar"
+          },
+          "fecha": {
+            "type": "string",
+            "format": "date",
+            "description": "Fecha de **check-in** de las reservas. `YYYY-MM-DD`",
+            "example": "2026-08-24"
+          },
+          "nombre": {
+            "type": "string",
+            "description": "**Opcional.** Filtra por titular con coincidencia flexible: ignora\nmayusculas, acentos y puntuacion, y cada palabra buscada debe ser prefijo de\nalguna palabra del titular (por nombre o por apellido).\nSi se omite, devuelve todas las reservas de la fecha.\n",
+            "example": "herrer"
+          }
+        }
+      },
+      "PmsPorFechaResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "hotel": {
+            "type": "object",
+            "properties": {
+              "hotelId": {
+                "type": "integer",
+                "example": 13633
+              },
+              "nombre": {
+                "type": "string",
+                "example": "Hotel Aixo Suites"
+              }
+            }
+          },
+          "fecha": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-08-24"
+          },
+          "filtroNombre": {
+            "type": "string",
+            "nullable": true,
+            "description": "Valor del filtro aplicado, o `null` si setravisaron todas"
+          },
+          "total": {
+            "type": "integer",
+            "description": "Reservas que el PMS tiene para esa fecha, antes de filtrar",
+            "example": 12
+          },
+          "totalCoincidentes": {
+            "type": "integer",
+            "description": "Reservas devueltas tras aplicar el filtro de nombre",
+            "example": 1
+          },
+          "reservas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PmsReservaPorFecha"
+            }
+          },
+          "aviso": {
+            "type": "string",
+            "description": "Recordatorio de que este listado no trae el estado de la reserva"
+          }
+        }
+      },
+      "PmsReservaPorFecha": {
+        "type": "object",
+        "description": "Una reserva del listado por fecha. **No incluye `reservaEstado`**: para saber si\nsigue vigente hay que confirmar el `locator` en `/api/pms/buscar-reserva`.\n",
+        "properties": {
+          "reservaId": {
+            "type": "string",
+            "description": "Id de la reserva. **OJO: aqui es texto** (`\"1bo5Cs\"`), mientras que en\n`/api/pms/buscar-reserva` es un numero. No es el mismo identificador.\n",
+            "example": "1bo5Cs"
+          },
+          "firstLastName": {
+            "type": "string",
+            "description": "Viene **vacio** en este listado; el nombre esta en `owner`",
+            "example": ""
+          },
+          "owner": {
+            "type": "string",
+            "description": "Nombre completo del titular. Es el campo que usa el filtro",
+            "example": "ARIANA DENISE HERRERA PALACIOS"
+          },
+          "created": {
+            "type": "string",
+            "format": "date",
+            "description": "Fecha de creacion de la reserva",
+            "example": "2026-04-25"
+          },
+          "checkIn": {
+            "type": "string",
+            "format": "date",
+            "description": "Fecha de check-in",
+            "example": "2026-08-24"
+          },
+          "checkOut": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-08-27"
+          },
+          "locator": {
+            "type": "string",
+            "description": "Localizador de la reserva. **Es el valor a pasar como `localizador` en\n`/api/pms/buscar-reserva`** para confirmar si sigue vigente.\n",
+            "example": "5336792195"
+          },
+          "salesChanel": {
+            "type": "string",
+            "description": "Canal por el que entro (nota: el campo va escrito asi, con 'Chanel')",
+            "example": "BOOKING"
+          },
+          "phone": {
+            "type": "string",
+            "example": "+52 864 105 4230"
+          },
+          "email": {
+            "type": "string",
+            "example": "dpalacios@uadc.edu.mx"
+          }
+        }
+      },
+      "PmsError": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": false
+          },
+          "message": {
+            "type": "string"
+          },
+          "hint": {
+            "type": "string",
+            "description": "Ayuda para corregir la llamada"
+          },
+          "error": {
+            "type": "string",
+            "description": "Detalle tecnico"
+          },
+          "hotelesValidos": {
+            "type": "array",
+            "description": "Catalogo valido, cuando el `hotelId` no existe",
+            "items": {
+              "type": "object",
+              "properties": {
+                "hotelId": {
+                  "type": "integer"
+                },
+                "nombre": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
