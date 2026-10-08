@@ -1,0 +1,24 @@
+import { z } from 'zod';
+
+const schema = z.object({
+  MODE: z.enum(['dry-run', 'draft', 'auto']).default('dry-run'),
+  POLL_INTERVAL_SECONDS: z.coerce.number().int().positive().default(90),
+  OPENAI_API_KEY: z.string().min(1),
+  OPENAI_MODEL: z.string().default('gpt-4.1'),
+  MAX_AGENT_ITERATIONS: z.coerce.number().int().positive().default(8),
+  MAX_EMAIL_ATTEMPTS: z.coerce.number().int().positive().default(3),
+  DB_PATH: z.string().default('./data/agent.db'),
+  MAILBOX_ADDRESS: z.string().default('reservas@gehsuites.com'),
+  LEGAL_FORWARD_TO: z.string().default('alejandrodussan@gmail.com'),
+  GMAIL_CLIENT_ID: z.string().min(1),
+  GMAIL_CLIENT_SECRET: z.string().min(1),
+  GMAIL_REFRESH_TOKEN: z.string().min(1),
+  BOOKING_API_BASE_URL: z.string().url(),
+  BOOKING_API_TOKEN: z.string().min(1),
+});
+
+export type Env = z.infer<typeof schema>;
+
+export function loadEnv(source: Record<string, string | undefined> = process.env): Env {
+  return schema.parse(source);
+}

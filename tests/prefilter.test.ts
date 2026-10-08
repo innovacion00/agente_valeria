@@ -1,0 +1,86 @@
+import { describe, it, expect } from 'vitest';
+import { classify } from '../src/filters/prefilter';
+import type { InboundEmail } from '../src/types';
+
+function mail(over: Partial<InboundEmail>): InboundEmail {
+  return {
+    id: 'm1',
+    threadId: 't1',
+    from: 'Cliente <cliente@gmail.com>',
+    subject: 'Disponibilidad',
+    body: 'Hola, quisiera cotizar 2 noches en Cartagena',
+    receivedAt: '2026-10-08T10:00:00Z',
+    ...over,
+  };
+}
+
+describe('classify', () => {
+  it('processes a normal personal request', () => {
+    expect(classify(mail({})).kind).toBe('process');
+  });
+
+  it('forwards legal topics (derecho de petición)', () => {
+    const d = classify(mail({ subject: 'Derecho de Petición', body: 'Solicito...' }));
+    expect(d.kind).toBe('forward_legal');
+  });
+
+  it('forwards acción de tutela', () => {
+    expect(classify(mail({ body: 'Voy a interponer una acción de tutela' })).kind).toBe('forward_legal');
+  });
+
+  it('legal takes priority over OTA sender', () => {
+    const d = classify(mail({ from: 'x@booking.com', body: 'derecho de petición' }));
+    expect(d.kind).toBe('forward_legal');
+  });
+
+  it('ignores OTA domains and subdomains', () => {
+    expect(classify(mail({ from: 'a@booking.com' })).kind).toBe('ignore');
+    expect(classify(mail({ from: 'a@guest.booking.com' })).kind).toBe('ignore');
+    expect(classify(mail({ from: 'a@expedia.com' })).kind).toBe('ignore');
+  });
+
+  it('does not ignore lookalike domains', () => {
+    expect(classify(mail({ from: 'a@notbooking.com' })).kind).toBe('process');
+  });
+
+  it('ignores noreply patterns', () => {
+    expect(classify(mail({ from: 'no-reply@algo.com' })).kind).toBe('ignore');
+    expect(classify(mail({ from: 'notificaciones@banco.com' })).kind).toBe('ignore');
+  });
+
+  it('ignores blocked senders', () => {
+    expect(classify(mail({ from: 'Ventas <ventas1@sansirakahotel.com>' })).kind).toBe('ignore');
+    expect(classify(mail({ from: 'alibanquezm@gmail.com' })).kind).toBe('ignore');
+  });
+
+  it('ignores automatic subjects', () => {
+    expect(classify(mail({ subject: 'Nueva reserva #123' })).kind).toBe('ignore');
+    expect(classify(mail({ subject: 'Confirmación automática' })).kind).toBe('ignore');
+    expect(classify(mail({ subject: 'Modificación de reserva' })).kind).toBe('ignore');
+  });
+
+  it('escalates room changes', () => {
+    expect(classify(mail({ body: 'Quiero cambiar habitación por otra' })).kind).toBe('escalate');
+  });
+
+  it('escalates date changes', () => {
+    expect(classify(mail({ body: 'Necesito reprogramar mi estadía' })).kind).toBe('escalate');
+  });
+
+  it('escalates refunds', () => {
+    expect(classify(mail({ body: 'Solicito reembolso del anticipo' })).kind).toBe('escalate');
+  });
+
+  it('escalates complaints', () => {
+    expect(classify(mail({ body: 'Tengo una queja del servicio' })).kind).toBe('escalate');
+  });
+
+  it('does NOT escalate a plain cancellation (handled by the agent)', () => {
+    expect(classify(mail({ body: 'Quiero cancelar mi reserva ABC123, soy Juan' })).kind).toBe('process');
+  });
+
+  it('ignores keywords that only appear in quoted history', () => {
+    const body = 'Confirmo la reserva\n> habíamos tenido un problema antes';
+    expect(classify(mail({ body })).kind).toBe('process');
+  });
+});
