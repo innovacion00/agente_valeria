@@ -177,3 +177,20 @@ describe('classify: cabeceras de automatización (sin usar el modelo)', () => {
     expect(classify(mail({})).kind).toBe('process');
   });
 });
+
+describe('classify: facturación y comprobantes de pago (caso real FINTEK)', () => {
+  it('escalates a customer sending their RUT', () => {
+    expect(classify(mail({ subject: 'Re: RUT FINTEK SAS', body: 'Adjunto los datos de la reserva' })).kind).toBe('escalate');
+  });
+  it('escalates invoicing requests and payment proofs', () => {
+    expect(classify(mail({ subject: 'SOLICITUD DE FACTURACIÓN RSVA: CB81FBD9C3.', body: 'Por favor' })).kind).toBe('escalate');
+    expect(classify(mail({ body: 'Adjunto el comprobante de pago de mi reserva' })).kind).toBe('escalate');
+    expect(classify(mail({ body: 'Necesitamos factura electrónica a nombre de la empresa' })).kind).toBe('escalate');
+  });
+  it('does NOT escalate when the customer only asks for a payment link and an invoice (handled by the agent)', () => {
+    expect(classify(mail({ body: 'Envíenme el link de pago y la factura de mi reserva, por favor' })).kind).toBe('process');
+  });
+  it('does not match "rut" inside other words', () => {
+    expect(classify(mail({ body: 'Queremos saber la ruta desde el aeropuerto hasta el hotel' })).kind).toBe('process');
+  });
+});

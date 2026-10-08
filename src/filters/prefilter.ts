@@ -84,6 +84,14 @@ const ESCALATION_RULES: { label: string; keywords: string[] }[] = [
     ],
   },
   {
+    // Ojo: "factura" a secas NO escala; un cliente puede pedir "link de pago y factura" y eso lo atiende el agente.
+    label: 'Facturación o comprobantes de pago',
+    keywords: [
+      'solicitud de facturacion', 'datos de facturacion', 'facturacion electronica', 'factura electronica',
+      'comprobante de pago', 'soporte de pago', ' rut ', 'certificado de retencion',
+    ],
+  },
+  {
     label: 'Alianzas y propuestas comerciales',
     keywords: [
       'alianza hotelera', 'alianza comercial', 'alianza estrategica', 'propuesta comercial', 'caravana',
