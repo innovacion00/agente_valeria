@@ -68,3 +68,10 @@ describe('buildSystemPrompt: identificadores de reserva', () => {
     expect(p).toContain('nunca los inventes');
   });
 });
+
+describe('buildSystemPrompt: confirmación de reserva sin datos sensibles', () => {
+  const p = buildSystemPrompt('2026-10-08');
+  it('prohíbe informar estado, valor total y pagos', () => {
+    expect(p).toContain('NO informes el estado de la reserva, el valor total ni los pagos o prepagos');
+  });
+});

@@ -14,24 +14,21 @@ function nightsBetween(checkIn: string, checkOut: string): number {
 }
 
 /**
- * Texto determinista (sin emojis) para el CLIENTE con el estado de la reserva según el PMS.
- * A propósito NO incluye el canal de venta ni "acuerdos y observaciones": el PMS mezcla ahí notas
- * internas del hotel (por ejemplo instrucciones de cobro de IVA) que el huésped no debe ver.
+ * Texto determinista (sin emojis) para el CLIENTE con los datos de su reserva vigente.
+ * A propósito NO incluye:
+ *  - el canal de venta ni "acuerdos y observaciones": el PMS mezcla ahí notas internas del hotel;
+ *  - el estado, el valor total ni los pagos: no se informan por correo.
+ * Solo se muestran reservas vigentes; las canceladas las filtra quien llama (se escalan a un humano).
  */
 export function formatBookingDetails(hotelName: string, reservations: PmsReservation[]): string {
-  const blocks = reservations.map((r) => {
-    const lines = [
+  const blocks = activeReservations(reservations).map((r) =>
+    [
       `Reserva ${r.locator || r.code} - ${hotelName}`,
       `Titular: ${r.titular}`,
-      `Estado: ${r.cancelled ? 'Cancelada' : r.status}`,
       `Check-in: ${r.checkIn}`,
       `Check-out: ${r.checkOut}`,
       `Noches: ${nightsBetween(r.checkIn, r.checkOut)}`,
-    ];
-    if (r.price > 0) lines.push(`Valor total: ${cop(r.price)}`);
-    if (r.prepaid > 0) lines.push(`Prepagado: ${cop(r.prepaid)}`);
-    if (r.guestPaid > 0) lines.push(`Pagos del huésped: ${cop(r.guestPaid)}`);
-    return lines.join('\n');
-  });
+    ].join('\n'),
+  );
   return blocks.join('\n\n');
 }

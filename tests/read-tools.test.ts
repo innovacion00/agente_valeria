@@ -49,17 +49,18 @@ describe('confirm_or_check_booking', () => {
     const r = (await confirmBookingTool.execute(args, ctx)) as { success: boolean; formattedDetails: string };
     expect(r.success).toBe(true);
     expect(r.formattedDetails).toContain('Azuan Suites');
-    expect(r.formattedDetails).toContain('Estado: GARANTIZADA');
     expect(r.formattedDetails).toContain('Check-in: 2026-12-15');
-    expect(r.formattedDetails).toContain('COP');
+    expect(r.formattedDetails).not.toMatch(/estado|COP|valor|prepag/i);
     expect(ctx.state.hold).toBeUndefined();
   });
 
-  it('shows a cancelled record as cancelled', async () => {
+  it('escalates (does not reply) when every record is cancelled', async () => {
     const ctx = makeCtx();
     ctx.api.booking = { found: true, hotel: 'AIXO', reservations: [makeReservation({ status: 'Cancelada', cancelled: true })] };
-    const r = (await confirmBookingTool.execute(args, ctx)) as { formattedDetails: string };
-    expect(r.formattedDetails).toContain('Estado: Cancelada');
+    const r = (await confirmBookingTool.execute(args, ctx)) as { success: boolean };
+    expect(r.success).toBe(false);
+    expect(ctx.state.hold?.kind).toBe('escalated');
+    expect(ctx.state.hold?.reason).toMatch(/cancelada/i);
   });
 
   it('holds (suppresses) the email when not found', async () => {

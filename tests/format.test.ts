@@ -11,35 +11,39 @@ describe('formatBookingDetails (texto para el cliente)', () => {
     checkOut: '2026-10-24',
     price: 619807,
     prepaid: 619807,
+    guestPaid: 100000,
     channel: 'DESPEGAR',
     agreements: '** Rooms : 1 ... Si es colombiano cobrar IVA',
   });
   const text = formatBookingDetails('Aixo Suites', [reservation]);
 
-  it('includes the structured data', () => {
-    expect(text).toContain('Reserva 40725921402 - Aixo Suites');
-    expect(text).toContain('Titular: ROBEIRO ANTONIO PENA MONTES');
-    expect(text).toContain('Estado: GARANTIZADA');
-    expect(text).toContain('Check-in: 2026-10-21');
-    expect(text).toContain('Noches: 3');
-    expect(text).toContain('Valor total: $619.807 COP');
-    expect(text).toContain('Prepagado: $619.807 COP');
+  it('includes only identification and dates', () => {
+    expect(text).toBe(
+      [
+        'Reserva 40725921402 - Aixo Suites',
+        'Titular: ROBEIRO ANTONIO PENA MONTES',
+        'Check-in: 2026-10-21',
+        'Check-out: 2026-10-24',
+        'Noches: 3',
+      ].join('\n'),
+    );
   });
 
-  it('never leaks internal notes or the sales channel', () => {
+  it('never shows status, amounts, payments, channel or internal notes', () => {
+    expect(text).not.toMatch(/estado|garantizada/i);
+    expect(text).not.toMatch(/valor|\$|COP|prepag|pago/i);
     expect(text).not.toMatch(/IVA/i);
-    expect(text).not.toMatch(/DESPEGAR/i);
-    expect(text).not.toMatch(/Canal/i);
+    expect(text).not.toMatch(/DESPEGAR|canal/i);
     expect(text).not.toMatch(/observaciones|acuerdos/i);
   });
 
-  it('separates several records and shows cancelled ones as cancelled', () => {
+  it('shows only active records when a locator has several', () => {
     const out = formatBookingDetails('Aixo Suites', [
-      makeReservation({ status: 'Cancelada', cancelled: true }),
-      makeReservation({ status: 'Check In' }),
+      makeReservation({ code: 'OLD', status: 'Cancelada', cancelled: true }),
+      makeReservation({ code: 'NEW', status: 'Check In' }),
     ]);
-    expect(out).toContain('Estado: Cancelada');
-    expect(out).toContain('Estado: Check In');
-    expect(out.split('\n\n')).toHaveLength(2);
+    expect(out).toContain('Reserva NEW');
+    expect(out).not.toContain('OLD');
+    expect(out.split('\n\n')).toHaveLength(1);
   });
 });

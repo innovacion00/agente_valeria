@@ -56,6 +56,9 @@ export const confirmBookingTool = defineTool({
   run: async (args, { deps, state }) => {
     const lookup = await deps.api.getBooking(args);
     if (!lookup.found) return holdEmail(state, 'suppressed', 'Reserva no encontrada');
+    if (activeReservations(lookup.reservations).length === 0) {
+      return holdEmail(state, 'escalated', 'La reserva figura cancelada en el PMS: la atiende un humano');
+    }
     return {
       success: true,
       formattedDetails: formatBookingDetails(HOTELS[lookup.hotel].name, lookup.reservations),
