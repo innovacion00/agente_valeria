@@ -154,6 +154,9 @@ const cases: Case[] = [
       const p: string[] = [];
       if (c.args.checkIn !== nextJan3) p.push(`checkIn ${c.args.checkIn}, se esperaba ${nextJan3}`);
       if (c.args.nights !== 2) p.push(`noches ${c.args.nights}, se esperaban 2`);
+      if (calls(o, 'check_availability').some((a) => a.args.plan === 'MEDIA_PENSION' || a.args.plan === 'PENSION_COMPLETA'))
+        p.push('consultó planes de alimentación que el cliente no pidió');
+      if (/Media Pensi[oó]n.*COP|Pensi[oó]n Completa.*COP/s.test(o.reply)) p.push('cotizó planes de alimentación que el cliente no pidió');
       return p;
     },
   },

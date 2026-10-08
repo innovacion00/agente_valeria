@@ -43,7 +43,7 @@ describe('check_availability', () => {
   });
 
   it('with a plan shows only that plan, and never for hotels that are not multi-plan', async () => {
-    const ctx = makeCtx();
+    const ctx = makeCtx({ email: makeEmail({ body: 'Quiero cotizar con media pensión' }) });
     ctx.api.availability = { options: mixed() };
     const r = (await checkAvailabilityTool.execute(
       JSON.stringify({ city: 'CARTAGENA', checkIn: '2026-12-15', nights: 2, rooms: [{ adults: 2 }], plan: 'MEDIA_PENSION' }),
@@ -208,5 +208,44 @@ describe('locator validation (regresión: el nombre del huésped no es un códig
       await confirmBookingTool.execute(JSON.stringify({ locator, guestName: 'Perez' }), ctx);
       expect(ctx.api.calls, locator).toContain('getBooking');
     }
+  });
+});
+
+describe('check_availability: planes de alimentación solo si el cliente los pidió', () => {
+  const base = { city: 'CARTAGENA', checkIn: '2026-12-15', nights: 2, rooms: [{ adults: 2 }] };
+  const options = () => [
+    makeOption({ hotel: 'AIXO', plan: 'SOLO_DESAYUNO' }),
+    makeOption({ hotel: 'AIXO', plan: 'MEDIA_PENSION' }),
+  ];
+
+  it('ignores a plan chosen by the model when the customer never mentioned food plans', async () => {
+    const ctx = makeCtx({ email: makeEmail({ body: 'Cotización en Cartagena del 15 al 17 de diciembre para 2 adultos' }) });
+    ctx.api.availability = { options: options() };
+    const r = (await checkAvailabilityTool.execute(JSON.stringify({ ...base, plan: 'MEDIA_PENSION' }), ctx)) as {
+      planShown: string; note?: string; options: { plan: string }[];
+    };
+    expect(r.planShown).toBe('SOLO_DESAYUNO');
+    expect(r.options.every((o) => o.plan === 'SOLO_DESAYUNO')).toBe(true);
+    expect(r.note).toMatch(/no pidió un plan/);
+  });
+
+  it('honors the plan when the customer asked for it', async () => {
+    const ctx = makeCtx({ email: makeEmail({ body: 'Queremos cotizar con media pensión en Aixo' }) });
+    ctx.api.availability = { options: options() };
+    const r = (await checkAvailabilityTool.execute(JSON.stringify({ ...base, plan: 'MEDIA_PENSION' }), ctx)) as {
+      planShown: string; options: { plan: string }[];
+    };
+    expect(r.planShown).toBe('MEDIA_PENSION');
+    expect(r.options.map((o) => o.plan)).toEqual(['MEDIA_PENSION']);
+  });
+
+  it('honors the plan when it was mentioned earlier in the thread by the customer', async () => {
+    const ctx = makeCtx({
+      email: makeEmail({ body: 'En Cartagena, por favor' }),
+      thread: [{ id: 'a', from: 'c@x.com', date: 'd', body: 'Busco pensión completa para 2', fromUs: false }],
+    });
+    ctx.api.availability = { options: [makeOption({ hotel: 'AIXO', plan: 'PENSION_COMPLETA' })] };
+    const r = (await checkAvailabilityTool.execute(JSON.stringify({ ...base, plan: 'PENSION_COMPLETA' }), ctx)) as { planShown: string };
+    expect(r.planShown).toBe('PENSION_COMPLETA');
   });
 });

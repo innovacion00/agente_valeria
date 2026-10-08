@@ -7,7 +7,7 @@ import { holdEmail } from './context';
 import { defineTool } from './define';
 import { locatorSchema } from './schemas';
 import { activeReservations, cop, formatBookingDetails } from './format';
-import { textsMentionAmount } from './guards';
+import { customerMentionsFoodPlan, textsMentionAmount } from './guards';
 
 const hotelEnum = z.enum(HOTEL_IDS);
 const cityEnum = z.enum(['CARTAGENA', 'BOGOTA', 'SANTA_MARTA']);
@@ -32,7 +32,17 @@ export const checkAvailabilityTool = defineTool({
       .min(1),
     plan: planEnum.optional(),
   }),
-  run: async (args, { deps }) => {
+  run: async (rawArgs, { deps, email, thread }) => {
+    // Regla de negocio: solo se cotizan Media Pensión o Pensión Completa si el cliente las mencionó.
+    let planIgnored = false;
+    const args = { ...rawArgs };
+    if (
+      (args.plan === 'MEDIA_PENSION' || args.plan === 'PENSION_COMPLETA') &&
+      !customerMentionsFoodPlan([...thread.filter((m) => !m.fromUs).map((m) => m.body), email.body])
+    ) {
+      args.plan = undefined;
+      planIgnored = true;
+    }
     const result = await deps.api.checkAvailability({
       ...args,
       rooms: args.rooms.map((r) => ({ adults: r.adults, childrenAges: r.childrenAges ?? [] })),
@@ -49,7 +59,16 @@ export const checkAvailabilityTool = defineTool({
         otherPlansByHotel[name] = [...new Set([...(otherPlansByHotel[name] ?? []), o.plan])];
       }
     }
-    return { checkIn: args.checkIn, nights: args.nights, planShown, otherPlansAvailableByHotel: otherPlansByHotel, options };
+    return {
+      checkIn: args.checkIn,
+      nights: args.nights,
+      planShown,
+      ...(planIgnored
+        ? { note: 'El cliente no pidió un plan de alimentación: se muestra solo Solo Desayuno. No vuelvas a consultar otros planes; avisa que existen bajo solicitud.' }
+        : {}),
+      otherPlansAvailableByHotel: otherPlansByHotel,
+      options,
+    };
   },
 });
 

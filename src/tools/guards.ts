@@ -17,6 +17,16 @@ export function threadMentionsPrice(thread: ThreadMessage[], price: number): boo
   );
 }
 
+const FOOD_PLAN_WORDS = [
+  'pension', 'almuerzo', 'cena', 'alimentacion', 'todo incluido', 'all inclusive', 'half board', 'full board', 'meal plan', 'plan de comida',
+];
+
+/** ¿El cliente habló de un plan de alimentación (media pensión, pensión completa, almuerzo, cena...) en su correo o en el hilo? */
+export function customerMentionsFoodPlan(customerTexts: string[]): boolean {
+  const text = customerTexts.join(' ').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  return FOOD_PLAN_WORDS.some((w) => text.includes(w));
+}
+
 const EMOJI = /[\p{Extended_Pictographic}️‍]/gu;
 
 export function stripEmoji(text: string): string {
