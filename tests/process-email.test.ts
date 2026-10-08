@@ -101,7 +101,7 @@ describe('processEmail', () => {
   });
 
   it('escalates when the agent ends without replying or holding', async () => {
-    const { deps } = setup('auto', [done]);
+    const { deps } = setup('auto', [done, done]); // el segundo "done" es la respuesta tras el empujón
     expect(await processEmail(deps, makeEmail())).toBe('escalated');
   });
 

@@ -54,12 +54,25 @@ export async function runAgent(opts: RunAgentOptions): Promise<void> {
   const callCounts = new Map<string, number>();
   const removed = new Set<string>();
   let nudged = false;
+  let noToolNudged = false;
 
   for (let i = 0; i < opts.maxIterations; i++) {
     const offered = opts.tools.filter((t) => !removed.has(t.name));
     const reply = await opts.llm.complete(messages, toOpenAiTools(offered));
     messages.push(reply);
-    if (!reply.tool_calls?.length) return;
+    if (!reply.tool_calls?.length) {
+      // El modelo escribió texto en vez de usar una herramienta: ese texto NUNCA llega al cliente. Se le avisa una vez.
+      if (opts.shouldStop && !opts.shouldStop() && !noToolNudged) {
+        noToolNudged = true;
+        messages.push({
+          role: 'user',
+          content:
+            'Tu mensaje de texto NO se envía al cliente. Para responder debes usar la herramienta reply_to_email; si no puedes resolver la solicitud, usa escalate_to_human.',
+        });
+        continue;
+      }
+      return;
+    }
 
     let blockedThisTurn = false;
     for (const call of reply.tool_calls) {

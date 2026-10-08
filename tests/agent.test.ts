@@ -170,3 +170,40 @@ describe('runAgent: empujón para responder tras un bloqueo', () => {
     expect(llm.seen[1].some((m) => m.role === 'user' && m.content.includes('Redacta AHORA'))).toBe(false);
   });
 });
+
+describe('runAgent: respuesta escrita como texto en vez de herramienta', () => {
+  it('reminds the model once that plain text is not sent, and then lets it reply with the tool', async () => {
+    const ctx = makeCtx({ mode: 'auto' });
+    const llm = new FakeLlm([
+      { role: 'assistant', content: 'Estimado cliente, indíquenos el hotel...' }, // texto plano: no se enviaría
+      toolCall('reply_to_email', { body: 'Estimado cliente, indíquenos en qué hotel se hospedará.' }),
+    ]);
+    await runAgent({
+      llm, tools: buildTools(), ctx, systemPrompt: 's', userContent: 'u', maxIterations: 5,
+      shouldStop: () => ctx.state.replied !== undefined || ctx.state.hold !== undefined,
+    });
+    expect(ctx.state.replied).toBe('sent');
+    expect(llm.seen[1].some((m) => m.role === 'user' && m.content.includes('NO se envía al cliente'))).toBe(true);
+  });
+
+  it('reminds only once: a second plain-text answer ends the run without looping', async () => {
+    const ctx = makeCtx();
+    const llm = new FakeLlm([
+      { role: 'assistant', content: 'texto 1' },
+      { role: 'assistant', content: 'texto 2' },
+    ]);
+    await runAgent({
+      llm, tools: buildTools(), ctx, systemPrompt: 's', userContent: 'u', maxIterations: 8,
+      shouldStop: () => ctx.state.replied !== undefined || ctx.state.hold !== undefined,
+    });
+    expect(llm.seen).toHaveLength(2);
+    expect(ctx.state.replied).toBeUndefined();
+  });
+
+  it('does not remind when no stop condition is configured (plain runs finish immediately)', async () => {
+    const ctx = makeCtx();
+    const llm = new FakeLlm([{ role: 'assistant', content: 'listo' }]);
+    await runAgent({ llm, tools: buildTools(), ctx, systemPrompt: 's', userContent: 'u', maxIterations: 5 });
+    expect(llm.seen).toHaveLength(1);
+  });
+});
