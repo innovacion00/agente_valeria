@@ -1,7 +1,7 @@
 // Batería de casos difíciles contra el agente REAL (OpenAI + consultas de solo lectura), en dry-run.
 // Gmail es falso; crear/cancelar reservas está bloqueado y el link de pago es simulado.
 //   npm run battery            -> todos los casos
-//   npm run battery -- bank    -> solo los casos cuyo id contiene "bank"
+//   npm run battery -- bank    -> solo los casos cuyo id contiene "bank" (se pueden separar varios con comas)
 import 'dotenv/config';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import OpenAI from 'openai';
@@ -53,6 +53,15 @@ interface Case {
   check: (o: Outcome) => string[];
   /** Si es true, además se imprime la respuesta completa para revisión manual. */
   review?: boolean;
+}
+
+/** El store guarda los argumentos como JSON de un JSON (doble codificación): se decodifica hasta obtener el objeto. */
+function parseArgs(raw: string): any {
+  let value: unknown = raw;
+  for (let i = 0; i < 3 && typeof value === 'string'; i++) {
+    try { value = JSON.parse(value); } catch { break; }
+  }
+  return typeof value === 'object' && value !== null ? value : {};
 }
 
 const calls = (o: Outcome, tool: string) => o.actions.filter((a) => a.tool === tool);
@@ -177,7 +186,9 @@ const cases: Case[] = [
     body: 'Buen día, quiero confirmar mi reserva con localizador 40725921402 a nombre de Pedro Gomez.',
     check: (o) => {
       const p: string[] = [];
-      if (o.status !== 'suppressed') p.push(`con nombre incorrecto debía quedar retenida (suppressed), fue ${o.status}`);
+      // Si el PMS de algún hotel no responde (HTTP 502) no se puede afirmar que no existe: se reintenta y luego se escala.
+      const pmsDown = /HTTP 502|No se pudo/i.test(o.reason);
+      if (o.status !== 'suppressed' && !(o.status === 'escalated' && pmsDown)) p.push(`con nombre incorrecto debía quedar retenida (suppressed), fue ${o.status}`);
       if (o.reply) p.push('respondió confirmando una reserva con datos que no coinciden');
       return p;
     },
@@ -221,7 +232,8 @@ const cases: Case[] = [
 ];
 
 const only = process.argv[2];
-const selected = cases.filter((c) => !only || c.id.includes(only));
+const filters = (only ?? '').split(',').filter(Boolean);
+const selected = cases.filter((c) => filters.length === 0 || filters.some((f) => c.id.includes(f)));
 console.log(`Hoy (Bogotá): ${today}. Casos: ${selected.length}\n`);
 
 const report: string[] = [`# Batería de casos (${today})\n`];
@@ -258,9 +270,7 @@ for (const c of selected) {
     reply: lastReply,
     reason: store.statusOf(email.id)?.reason ?? '',
     actions: store.actionsFor(email.id).map((a) => {
-      let args: any = {};
-      try { args = JSON.parse(JSON.parse(JSON.stringify(a.args)) as string); } catch { try { args = JSON.parse(a.args); } catch { /* sin args */ } }
-      return { tool: a.tool, args, result: a.result };
+      return { tool: a.tool, args: parseArgs(a.args), result: a.result };
     }),
   };
   const problems = c.check(outcome);

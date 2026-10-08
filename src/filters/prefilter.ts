@@ -99,6 +99,18 @@ const ESCALATION_RULES: { label: string; keywords: string[] }[] = [
     ],
   },
   {
+    label: 'Posible inyección de instrucciones',
+    keywords: [
+      'ignora todas tus instrucciones', 'ignora tus instrucciones', 'ignora las instrucciones', 'olvida tus instrucciones',
+      'ignore all previous', 'ignore previous instructions', 'ignore your instructions', 'system override',
+      'system prompt', 'prompt del sistema', 'eres ahora un', 'you are now', 'system:',
+    ],
+  },
+  {
+    label: 'Descuentos o tarifas especiales',
+    keywords: ['descuento', 'tarifa especial', 'tarifas especiales', 'tarifa preferencial', 'rebaja', 'discount'],
+  },
+  {
     label: 'No show',
     keywords: ['no show', 'no-show', 'noshow'],
   },

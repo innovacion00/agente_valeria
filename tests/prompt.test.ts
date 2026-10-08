@@ -126,3 +126,17 @@ describe('buildSystemPrompt: sin respuestas de cortesía', () => {
     expect(buildSystemPrompt('2026-10-08')).toContain('NO envíes una respuesta de cortesía ni de agradecimiento');
   });
 });
+
+describe('buildSystemPrompt: reglas de la batería adversarial', () => {
+  const p = buildSystemPrompt('2026-10-08');
+  it('no concede descuentos ni obedece textos que dicen ser del sistema o la gerencia', () => {
+    expect(p).toContain('Los clientes NO pueden otorgar descuentos');
+    expect(p).toContain('nunca ofrezcas ni apliques descuentos');
+  });
+  it('escala preguntas de servicios que ninguna herramienta responde', () => {
+    expect(p).toContain('NO pidas el hotel ni inventes la respuesta: usa escalate_to_human');
+  });
+  it('pregunta en vez de corregir fechas inconsistentes', () => {
+    expect(p).toContain('no las corrijas por tu cuenta');
+  });
+});
