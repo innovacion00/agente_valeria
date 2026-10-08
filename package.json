@@ -12,7 +12,8 @@
     "token": "tsx scripts/get-refresh-token.ts",
     "check:gmail": "tsx scripts/check-gmail.ts",
     "simulate": "tsx scripts/simulate-thread.ts",
-    "replay": "tsx scripts/replay.ts"
+    "replay": "tsx scripts/replay.ts",
+    "battery": "tsx scripts/battery.ts"
   },
   "dependencies": {
     "better-sqlite3": "^13.0.3",

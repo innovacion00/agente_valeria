@@ -141,3 +141,16 @@ describe('processEmail: nunca reintenta un correo ya respondido', () => {
     expect(gateway.calls.filter((c) => c.method === 'reply')).toHaveLength(1);
   });
 });
+
+describe('processEmail: correos sin texto', () => {
+  it('escalates an email whose body is empty or only quoted text, without calling the LLM', async () => {
+    for (const body of ['', '   \n  ', '> texto citado\n> más texto citado']) {
+      const { deps, gateway, llm, store } = setup('auto');
+      const status = await processEmail(deps, makeEmail({ body }));
+      expect(status).toBe('escalated');
+      expect(llm.seen).toHaveLength(0);
+      expect(gateway.called('reply')).toBe(false);
+      expect(store.statusOf('m1')?.reason).toMatch(/no trae texto/);
+    }
+  });
+});

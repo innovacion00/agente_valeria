@@ -2,7 +2,9 @@ import { runAgent, type LlmClient } from '../agent/agent';
 import { buildSystemPrompt, buildUserContent } from '../agent/prompt';
 import type { BookingApi } from '../api/booking-api';
 import type { CancellationPolicies } from '../config/cancellation';
+import { bogotaDate } from '../config/dates';
 import { classify } from '../filters/prefilter';
+import { stripQuoted } from '../filters/text';
 import type { MailGateway } from '../gmail/gateway';
 import type { Outbox, SendResult } from '../outbox';
 import type { EmailStatus, Store } from '../store/store';
@@ -54,6 +56,12 @@ export async function processEmail(deps: PipelineDeps, email: InboundEmail): Pro
       return 'escalated';
     }
 
+    // Sin texto propio (solo adjunto, o respuesta intercalada que queda vacía al quitar lo citado): no hay qué atender.
+    if (stripQuoted(email.body).trim() === '') {
+      deps.store.recordOutcome(ref, 'escalated', 'El correo no trae texto (posible adjunto o respuesta intercalada)');
+      return 'escalated';
+    }
+
     const thread = await deps.gateway.getThread(email.threadId);
     const ctx = {
       email,
@@ -74,7 +82,7 @@ export async function processEmail(deps: PipelineDeps, email: InboundEmail): Pro
         llm: deps.llm,
         tools: buildTools(),
         ctx,
-        systemPrompt: buildSystemPrompt(deps.now().toISOString().slice(0, 10)),
+        systemPrompt: buildSystemPrompt(bogotaDate(deps.now())),
         userContent: buildUserContent(email, thread),
         maxIterations: deps.maxIterations,
         onToolCall: (name, args, result) => deps.store.logAction(email.id, name, args, result),
