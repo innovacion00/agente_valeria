@@ -114,3 +114,9 @@ describe('buildSystemPrompt: compromisos y cambios (lecciones de la bandeja real
     expect(p).toContain('Nunca respondas a una solicitud de cancelación sin haber usado cancel_booking');
   });
 });
+
+describe('buildSystemPrompt: itinerarios complejos', () => {
+  it('escala solicitudes con llegadas o salidas distintas por huésped o habitación', () => {
+    expect(buildSystemPrompt('2026-10-08')).toContain('Escala también los itinerarios complejos');
+  });
+});

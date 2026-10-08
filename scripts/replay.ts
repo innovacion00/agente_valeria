@@ -87,7 +87,7 @@ const deps = {
   log: () => {},
 };
 
-const list = await gmail.users.messages.list({ userId: 'me', q: 'in:inbox', maxResults: count });
+const list = await gmail.users.messages.list({ userId: 'me', q: 'in:anywhere -in:sent -in:drafts -in:trash -in:spam', maxResults: count });
 const emails: InboundEmail[] = [];
 for (const ref of list.data.messages ?? []) {
   const full = await gmail.users.messages.get({ userId: 'me', id: ref.id!, format: 'full' });

@@ -81,7 +81,7 @@ export async function processEmail(deps: PipelineDeps, email: InboundEmail): Pro
         // Al responder o retener el correo no hace falta otra vuelta al modelo.
         shouldStop: () => ctx.state.replied !== undefined || ctx.state.hold !== undefined,
         // El modelo tiende a seguir consultando información que nadie pidió.
-        callLimits: { get_hotel_info: 3 },
+        callLimits: { get_hotel_info: 3, check_availability: 4 },
       });
     } catch (err) {
       // Si la respuesta ya salió, un fallo posterior NO debe reintentar el correo: se duplicaría la respuesta.
