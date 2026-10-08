@@ -1,0 +1,82 @@
+import { describe, it, expect } from 'vitest';
+import { HOTEL_IDS, HOTELS } from '../src/knowledge/hotels';
+import { bankInstructions, BANK_GROUPS } from '../src/knowledge/banks';
+import { parkingInfo, eventsContact } from '../src/knowledge/info';
+
+describe('hotels', () => {
+  it('marks only the five multi-plan hotels', () => {
+    const multi = HOTEL_IDS.filter((h) => HOTELS[h].multiPlan).sort();
+    expect(multi).toEqual(['AIXO', 'AXIS', 'MADISSON', 'SANSIRAKA', 'WINDSOR']);
+  });
+});
+
+describe('banks', () => {
+  it('every hotel belongs to exactly one bank group', () => {
+    for (const id of HOTEL_IDS) {
+      const groups = Object.values(BANK_GROUPS).filter((g) => g.hotels.includes(id));
+      expect(groups, id).toHaveLength(1);
+    }
+  });
+
+  it('AZUAN, AXIS, AVEXI and RODADERO share the same accounts', () => {
+    const a = bankInstructions('AZUAN').text;
+    for (const h of ['AXIS', 'AVEXI', 'RODADERO'] as const) {
+      expect(bankInstructions(h).text).toContain('057169989969');
+    }
+    expect(a).toContain('Caribe Hoteles & Suites S.A.S');
+    expect(a).toContain('098-0000-1054');
+  });
+
+  it('never mixes accounts across groups', () => {
+    const abi = bankInstructions('ABI').text;
+    expect(abi).toContain('SMART STAY SAS');
+    expect(abi).not.toContain('057169989969');
+    expect(abi).not.toContain('Caribe Hoteles');
+  });
+
+  it('includes the hotel name and the proof-of-payment instruction', () => {
+    const t = bankInstructions('WINDSOR').text;
+    expect(t).toContain('Windsor House');
+    expect(t).toContain('reservas@gehsuites.com');
+    expect(t).toContain('SOCIEDAD HOTELERA FAM SAS');
+  });
+
+  it('exposes SWIFT codes only for banks in that group', () => {
+    expect(bankInstructions('MARINA').swift).toEqual({ Bancolombia: 'COLOCOBM' });
+    expect(bankInstructions('AZUAN').swift).toEqual({ Davivienda: 'CAFECOBB', Bancolombia: 'COLOCOBM' });
+  });
+
+  it('uses the corrected Boquilla and Playa Salguero details', () => {
+    const b = bankInstructions('BOQUILLA').text;
+    expect(b).toContain('Cuenta de Ahorros: 098-000089-57');
+    expect(b).toContain('JARSY BARBOSA CALVO');
+    const p = bankInstructions('PLAYA_SALGUERO').text;
+    expect(p).toContain('EVELYN PAOLA RIOS ARRIETA');
+    expect(p).toContain('098-000019-82');
+  });
+});
+
+describe('parking', () => {
+  it('Cartagena: no parking, free subject to availability', () => {
+    expect(parkingInfo('CARTAGENA')).toContain('Ningún hotel en Cartagena cuenta con parqueadero');
+  });
+  it('Santa Marta: Sansiraka and Axis Inn', () => {
+    const t = parkingInfo('SANTA_MARTA');
+    expect(t).toContain('Sansiraka');
+    expect(t).toContain('Axis Inn');
+  });
+  it('Bogotá: Madisson and Windsor', () => {
+    const t = parkingInfo('BOGOTA');
+    expect(t).toContain('Madisson');
+    expect(t).toContain('Windsor');
+  });
+});
+
+describe('events', () => {
+  it('Windsor House routes to eventos1@', () => {
+    expect(eventsContact('WINDSOR').email).toBe('eventos1@gehsuites.com');
+  });
+  it('other hotels route to eventos@', () => {
+    expect(eventsContact('AZUAN').email).toBe('eventos@gehsuites.com');
+  });
+});

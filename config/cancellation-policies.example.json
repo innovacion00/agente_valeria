@@ -1,0 +1,8 @@
+{
+  "AZUAN": {
+    "default": { "refundable": true, "freeCancellationHoursBeforeCheckIn": 72 },
+    "rates": {
+      "NO_REEMBOLSABLE": { "refundable": false }
+    }
+  }
+}
