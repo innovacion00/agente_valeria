@@ -16,6 +16,21 @@ const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Formato YYYY-MM-DD');
 const CHATBOT_LOCATOR = /^CB[0-9A-F]{8}$/i;
 const CANCELLABLE_STATUSES = ['garantizada', 'confirmada'];
 
+const QUOTE_FORBIDDEN: { pattern: RegExp; message: string }[] = [
+  {
+    pattern: /equivalente (?:a|en) USD|\bUSD\b\s?\$?\s?\d|\d\s?USD\b|aprox\.?\s*(?:USD|US\$)/i,
+    message: 'No incluyas el equivalente en dólares (USD) en las respuestas: quita esa parte y deja solo los valores en COP.',
+  },
+  {
+    pattern: /pol[ií]tica de cancelaci[oó]n/i,
+    message: 'No incluyas la política de cancelación en las respuestas: quita esa parte.',
+  },
+  {
+    pattern: /\b\d+\s+(?:unidades|habitaciones)\s+disponibles\b|unidades disponibles\s*:|\(\d+\s+disponibles\)/i,
+    message: 'No indiques cuántas habitaciones hay disponibles: cotiza solo las habitaciones y cantidades que el cliente pidió.',
+  },
+];
+
 export const createBookingTool = defineTool({
   name: 'create_booking',
   description:
@@ -192,6 +207,9 @@ export const replyTool = defineTool({
         };
       }
     }
+    // Las cotizaciones no deben mostrar dólares, política de cancelación ni cuántas habitaciones hay disponibles.
+    const forbidden = QUOTE_FORBIDDEN.find((f) => f.pattern.test(cleaned));
+    if (forbidden) return { success: false, error: forbidden.message };
     let final = finalizeBody(args.body, deps.signature);
     if (state.simulatedWrites.length > 0) {
       final = `[BORRADOR: acciones simuladas que NO se ejecutaron en el sistema: ${state.simulatedWrites.join(', ')}]\n\n${final}`;

@@ -57,7 +57,19 @@ export const checkAvailabilityTool = defineTool({
     const available = result.options.filter((o) => HOTELS[o.hotel].multiPlan || o.plan === 'SOLO_DESAYUNO');
     // Regla de negocio: sin plan indicado se muestra solo Solo Desayuno y se avisa de los demás planes.
     const planShown = args.plan ?? 'SOLO_DESAYUNO';
-    const options = available.filter((o) => o.plan === planShown).map((o) => ({ ...o, hotelName: HOTELS[o.hotel].name }));
+    const options = available.filter((o) => o.plan === planShown).map((o) => ({
+        // Solo lo que se cotiza. A propósito NO se entregan unidades disponibles, equivalente en USD ni política de cancelación:
+        // las cotizaciones no deben mostrarlos.
+        hotel: o.hotel,
+        hotelName: HOTELS[o.hotel].name,
+        roomIndex: o.roomIndex,
+        roomId: o.roomId,
+        roomName: o.roomName,
+        plan: o.plan,
+        rateId: o.rateId,
+        priceBeforeTax: o.priceBeforeTax,
+        priceFinal: o.priceFinal,
+      }));
     const otherPlansByHotel: Record<string, string[]> = {};
     if (!args.plan) {
       for (const o of available) {

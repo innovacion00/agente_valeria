@@ -120,7 +120,7 @@ describe('reply_to_email rechaza montos que no provienen de las herramientas', (
 
   it('does not block replies without amounts or with dollar-only figures', async () => {
     const ctx = makeCtx({ mode: 'draft' });
-    const r = (await replyTool.execute(JSON.stringify({ body: 'Estimado cliente, equivalente a USD 217,93 aproximadamente.' }), ctx)) as { success: boolean };
+    const r = (await replyTool.execute(JSON.stringify({ body: 'Estimado cliente, con gusto le ayudamos con su solicitud.' }), ctx)) as { success: boolean };
     expect(r.success).toBe(true);
   });
 
@@ -129,5 +129,17 @@ describe('reply_to_email rechaza montos que no provienen de las herramientas', (
     ctx.state.amountsVerifiable = false;
     const r = (await replyTool.execute(JSON.stringify({ body: 'Estimado cliente, el total es $999.999 COP.' }), ctx)) as { success: boolean };
     expect(r.success).toBe(true);
+  });
+});
+
+describe('parseAmountToken: puntuación al final de la frase', () => {
+  it('ignores a trailing period or comma', () => {
+    expect(parseAmountToken('538.000.')).toBe(538000);
+    expect(parseAmountToken('2.792.455,')).toBe(2792455);
+    expect(parseAmountToken('217.93.')).toBe(217);
+  });
+  it('a dollar amount at the end of a sentence is not mistaken for pesos', () => {
+    expect(extractCopAmounts('Son unos USD $217.93.')).toEqual([]);
+    expect(extractCopAmounts('El total es $538.000.')).toEqual([538000]);
   });
 });

@@ -3,7 +3,8 @@ const MIN_COP_AMOUNT = 20_000;
 
 /** Convierte "538.000", "538,000.00" o "1.207,48" a número; los dos últimos decimales se descartan. */
 export function parseAmountToken(token: string): number {
-  const withoutDecimals = token.replace(/[.,]\d{1,2}$/, '');
+  // Un punto o coma al final es puntuación de la frase ("$217.93."), no parte del número.
+  const withoutDecimals = token.replace(/[.,]+$/, '').replace(/[.,]\d{1,2}$/, '');
   return Number(withoutDecimals.replace(/[.,]/g, ''));
 }
 
