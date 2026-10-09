@@ -8,6 +8,7 @@ import { loadEnv } from './config/env';
 import { createGmailClient, GmailGateway } from './gmail/gmail-gateway';
 import { Outbox } from './outbox';
 import { runCycle } from './pipeline/run-cycle';
+import { OpenClawReporter } from './reporting/openclaw';
 import { startPolling } from './scheduler';
 import { Store } from './store/store';
 
@@ -51,7 +52,21 @@ const deps = {
 };
 
 log(`Agente iniciado en modo ${env.MODE}, cada ${env.POLL_INTERVAL_SECONDS}s`);
-const polling = startPolling(() => runCycle(deps), env.POLL_INTERVAL_SECONDS * 1000, log);
+const reporter = new OpenClawReporter(
+  { apiKey: env.OPENCLAW_API_KEY, baseUrl: env.OPENCLAW_BASE_URL, agentName: env.OPENCLAW_AGENT_NAME },
+  log,
+);
+log(`Reporte OpenClaw: ${reporter.enabled ? 'activo' : 'desactivado (sin OPENCLAW_API_KEY)'}`);
+
+const polling = startPolling(
+  async () => {
+    const runAt = new Date();
+    const cycle = await runCycle(deps);
+    await reporter.report({ runAt, completedAt: new Date(), mode: env.MODE, ...cycle });
+  },
+  env.POLL_INTERVAL_SECONDS * 1000,
+  log,
+);
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, () => {

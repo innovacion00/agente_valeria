@@ -18,6 +18,10 @@ const schema = z.object({
   MIN_EMAIL_AGE_MINUTES: z.coerce.number().int().nonnegative().default(5),
   MAX_THREADS_PER_CYCLE: z.coerce.number().int().positive().default(100),
   LEGAL_FORWARD_TO: z.string().default('alejandrodussan@gmail.com'),
+  /** Reporte de cada ciclo a la API OpenClaw. Sin clave, el reporte queda desactivado. */
+  OPENCLAW_API_KEY: z.string().optional(),
+  OPENCLAW_BASE_URL: z.string().url().default('http://146.190.165.39/api/v1/openclaw'),
+  OPENCLAW_AGENT_NAME: z.string().default('Agente correos reservas'),
   GMAIL_CLIENT_ID: z.string().min(1),
   GMAIL_CLIENT_SECRET: z.string().min(1),
   GMAIL_REFRESH_TOKEN: z.string().min(1),
