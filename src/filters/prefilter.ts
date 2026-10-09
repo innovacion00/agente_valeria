@@ -112,6 +112,15 @@ const ESCALATION_RULES: { label: string; keywords: string[] }[] = [
     ],
   },
   {
+    // Aerolíneas y proveedores de tripulaciones piden la cantidad de habitaciones libres POR DÍA (inventario), no una cotización.
+    label: 'Disponibilidad operativa para aerolíneas',
+    keywords: [
+      'proteccion operacional', 'proteccion operativa', 'cantidad de habitaciones disponibles', 'tripulacion', 'tripulaciones',
+      'disrupcion',
+      // "aerolínea" a secas NO: un huésped normal puede mencionar su vuelo ("llego en la aerolínea X a las 3 pm").
+    ],
+  },
+  {
     // Mayoristas y agencias que preguntan si unos clientes llegaron a hospedarse: tema delicado que atiende una persona.
     label: 'Verificación de estadía u overbooking',
     keywords: ['overbooking', 'sobreventa', 'se alojaron', 'se hospedaron', 'comprobar con ustedes si los clientes'],

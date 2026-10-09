@@ -254,3 +254,27 @@ describe('incidentes 4 y 5: borradores innecesarios (Xpress Tours y Restel)', ()
     expect(buildSystemPrompt('2026-10-09')).toContain('NO pidas el código de reserva ni el nombre del titular salvo que el cliente pida');
   });
 });
+
+describe('incidente 6: disponibilidad por fecha para una aerolínea (API Global Solutions / Avianca)', () => {
+  const API_GLOBAL = `Estimados, buenos días!\nPor favor, su ayuda informando la disponibilidad de habitaciones para las fechas a continuación.\nNecesitamos compartir esta información con la aerolínea para validar la necesidad de generar una protección operacional.\nFECHAS 09/10 10/10 11/10\nCANTIDAD DE HABITACIONES DISPONIBLES\nEsta solicitud se tomara semanal.`;
+
+  it('escalates the real email by rule, without calling the model', () => {
+    const d = classify(makeEmail({ from: 'Reservation Center <Reservation.Center@apiglobalsolutions.com>', subject: 'API - AVIANCA - BOG - DISPONIBILIDAD HOTELERA', body: API_GLOBAL }));
+    expect(d.kind).toBe('escalate');
+    expect(d).toMatchObject({ reason: expect.stringContaining('aerolíneas') });
+  });
+
+  it('does not touch an ordinary availability question from a customer', () => {
+    expect(classify(makeEmail({ body: '¿Tienen disponibilidad en Bogotá del 3 al 5 de enero para 2 adultos?' })).kind).toBe('process');
+  });
+
+  it('the prompt sends inventory-by-date and airline requests to a person', () => {
+    expect(buildSystemPrompt('2026-10-09')).toContain('Las solicitudes de inventario por fecha');
+  });
+});
+
+describe('incidente 6 (límite): un huésped que menciona su aerolínea no se escala', () => {
+  it('a normal booking request that mentions the arrival flight goes to the agent', () => {
+    expect(classify(makeEmail({ body: 'Quiero cotizar 2 noches en Cartagena para 2 adultos. Llegamos en un vuelo de la aerolínea Avianca a las 3 pm.' })).kind).toBe('process');
+  });
+});
