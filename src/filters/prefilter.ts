@@ -112,6 +112,11 @@ const ESCALATION_RULES: { label: string; keywords: string[] }[] = [
     ],
   },
   {
+    // Mayoristas y agencias que preguntan si unos clientes llegaron a hospedarse: tema delicado que atiende una persona.
+    label: 'Verificación de estadía u overbooking',
+    keywords: ['overbooking', 'sobreventa', 'se alojaron', 'se hospedaron', 'comprobar con ustedes si los clientes'],
+  },
+  {
     label: 'Alianzas y propuestas comerciales',
     keywords: [
       'alianza hotelera', 'alianza comercial', 'alianza estrategica', 'propuesta comercial', 'caravana',
@@ -139,6 +144,14 @@ const ESCALATION_RULES: { label: string; keywords: string[] }[] = [
     keywords: ['queja', 'reclamo', 'problema', 'mala experiencia', 'insatisfecho', 'no estoy conforme', 'decepcion', 'complaint'],
   },
 ];
+
+const PASSENGER_DATA_WORDS = [
+  'nombres de los pasajeros', 'datos de los pasajeros', 'datos de pasajeros', 'lista de pasajeros', 'listado de pasajeros',
+  'nombres de los huespedes', 'datos de los huespedes', 'rooming',
+];
+
+// Texto ya normalizado (minúsculas): CB + 8 caracteres hexadecimales, o localizadores RES... del PMS.
+const EXISTING_BOOKING_CODE = /\bcb[0-9a-f]{8}\b|\bres\d{5,}/;
 
 export function classify(email: InboundEmail): Decision {
   const address = extractAddress(email.from);
@@ -170,6 +183,11 @@ export function classify(email: InboundEmail): Decision {
   }
   if (email.automation === 'bulk') {
     return { kind: 'escalate', reason: 'Boletín o envío masivo (cabeceras de lista), sin usar el modelo' };
+  }
+  // Envío de nombres o datos de pasajeros para una reserva que YA tiene código: lo gestiona una persona (rooming list, recepción).
+  // Sin código de reserva no aplica: una solicitud nueva con lista de pasajeros sí la atiende el agente.
+  if (PASSENGER_DATA_WORDS.some((w) => text.includes(w)) && EXISTING_BOOKING_CODE.test(text)) {
+    return { kind: 'escalate', reason: 'Datos de pasajeros para una reserva existente: lo gestiona una persona' };
   }
   const rooms = requestedRoomCount(`${email.subject}\n${stripBoilerplate(stripQuoted(email.body))}`);
   if (rooms !== null && rooms >= GROUP_ROOM_THRESHOLD) {

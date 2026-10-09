@@ -7,6 +7,7 @@ import { runCycle } from '../src/pipeline/run-cycle';
 import { classify } from '../src/filters/prefilter';
 import { customerRequestsPaymentLink } from '../src/tools/guards';
 import { paymentLinkTool } from '../src/tools/read-tools';
+import { buildSystemPrompt } from '../src/agent/prompt';
 import { Store } from '../src/store/store';
 import { Outbox } from '../src/outbox';
 import { FakeBookingApi, FakeGateway, FakeLlm, POLICIES, done, makeCtx, makeEmail, makeReservation, toolCall } from './helpers/fakes';
@@ -216,5 +217,40 @@ describe('falso positivo: "liquidación" al despedirse (Olamtravel)', () => {
     expect(classify(makeEmail({ body: 'Solicito verificar la liquidación de este cliente por favor' })).kind).toBe('escalate');
     expect(classify(makeEmail({ body: 'Necesitamos la liquidación de comisiones del mes' })).kind).toBe('escalate');
     expect(classify(makeEmail({ subject: 'Conciliación de pagos octubre', body: 'Adjunto detalle' })).kind).toBe('escalate');
+  });
+});
+
+describe('incidentes 4 y 5: borradores innecesarios (Xpress Tours y Restel)', () => {
+  it('escalates passenger names sent for an existing booking code (Xpress Tours)', () => {
+    const d = classify(
+      makeEmail({
+        from: 'Xpress Tours <xpresstours.cucuta@gmail.com>',
+        subject: 'cordial saludo datos de los pasajeros',
+        body: 'La pesente es para adjuntar los nombres de los pasajeros de la reserva.\nCod. Reserva: CBBA35A483',
+      }),
+    );
+    expect(d.kind).toBe('escalate');
+    expect(d).toMatchObject({ reason: expect.stringContaining('Datos de pasajeros') });
+  });
+
+  it('does NOT escalate a NEW booking request that includes a passenger list (Olamtravel, no booking code)', () => {
+    const olam = 'Solicito reservar 3 habitaciones dobles y una triple en Avexi Suites del 24 al 27 de marzo. Adjunto datos de los pasajeros: DIANA CASTANEDA - C.C 1077446121';
+    expect(classify(makeEmail({ body: olam })).kind).toBe('process');
+  });
+
+  it('escalates a bedbank asking whether guests really stayed (Restel overbooking)', () => {
+    const d = classify(
+      makeEmail({
+        from: 'booking@restel.global',
+        subject: '[#106771655#] 55460212  // Ricardo Gammal',
+        body: 'Necesitamos comprobar con ustedes si los clientes se alojaron en el hotel durante las fechas reservadas. Nos llegó la información de que el hotel estaba en overbooking.',
+      }),
+    );
+    expect(d.kind).toBe('escalate');
+    expect(d).toMatchObject({ reason: expect.stringContaining('overbooking') });
+  });
+
+  it('the prompt tells the model not to ask for code and name unless a booking is being confirmed, paid or cancelled', () => {
+    expect(buildSystemPrompt('2026-10-09')).toContain('NO pidas el código de reserva ni el nombre del titular salvo que el cliente pida');
   });
 });
