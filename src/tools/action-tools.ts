@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { evaluateCancellation } from '../config/cancellation';
 import { HOTEL_IDS, HOTELS } from '../knowledge/hotels';
 import { GROUP_ROOM_THRESHOLD } from '../filters/rooms';
+import { extractCopAmounts } from './amounts';
 import { holdEmail } from './context';
 import { defineTool } from './define';
 import { locatorSchema } from './schemas';
@@ -165,7 +166,7 @@ export const replyTool = defineTool({
   description:
     'Responde al correo actual. Escribe solo el cuerpo (sin firma: se añade sola, sin emojis). Solo se puede usar una vez.',
   schema: z.object({ body: z.string().min(10) }),
-  run: async (args, { deps, state, email }) => {
+  run: async (args, { deps, state, email, thread }) => {
     if (state.hold) return { success: false, error: `No se puede responder: ${state.hold.reason}` };
     if (state.replied) return { success: false, error: 'Este correo ya fue respondido.' };
     const cleaned = stripEmoji(args.body);
@@ -174,6 +175,22 @@ export const replyTool = defineTool({
         success: false,
         error: 'Debes incluir el summary del link de pago EXACTAMENTE como lo devolvió generate_payment_link.',
       };
+    }
+    // Todo monto en pesos de la respuesta debe provenir de las herramientas o del propio cliente: el modelo se equivoca al sumar.
+    if (state.amountsVerifiable) {
+      const allowed = new Set<number>([
+        ...state.knownAmounts,
+        ...extractCopAmounts([email.body, ...thread.map((m) => m.body), state.paymentSummary ?? ''].join('\n')),
+      ]);
+      const unknown = [...new Set(extractCopAmounts(cleaned))].filter((a) => !allowed.has(a));
+      if (unknown.length > 0) {
+        return {
+          success: false,
+          error:
+            `Estos montos en pesos no provienen de las herramientas ni del cliente: ${unknown.map(cop).join(', ')}. ` +
+            'Usa EXACTAMENTE los precios que devolvió check_availability y los totales de quoteTotals; no hagas sumas propias ni inventes montos.',
+        };
+      }
     }
     let final = finalizeBody(args.body, deps.signature);
     if (state.simulatedWrites.length > 0) {

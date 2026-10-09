@@ -14,10 +14,14 @@ export interface ToolState {
   replied?: SendResult;
   /** Acciones de escritura que NO se ejecutaron realmente (modos dry-run / draft). */
   simulatedWrites: string[];
+  /** Montos en pesos que las herramientas entregaron (precios, múltiplos y sumas legítimas): la respuesta solo puede citar estos. */
+  knownAmounts: Set<number>;
+  /** false si hubo demasiadas combinaciones para enumerar los totales legítimos: entonces no se verifican los montos. */
+  amountsVerifiable: boolean;
 }
 
 export function newState(): ToolState {
-  return { simulatedWrites: [] };
+  return { simulatedWrites: [], knownAmounts: new Set<number>(), amountsVerifiable: true };
 }
 
 export interface ToolDeps {

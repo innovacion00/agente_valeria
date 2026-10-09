@@ -4,6 +4,7 @@ import { bankInstructions } from '../knowledge/banks';
 import { eventsContact, eventsContactForCity, parkingInfo } from '../knowledge/info';
 import { extractAddress } from '../filters/text';
 import { GROUP_ROOM_THRESHOLD } from '../filters/rooms';
+import { legitimateTotals } from './amounts';
 import { holdEmail } from './context';
 import { defineTool } from './define';
 import { locatorSchema } from './schemas';
@@ -23,7 +24,8 @@ export const checkAvailabilityTool = defineTool({
     'Los precios son el total de la estadía por habitación. Solo Aixo Suites, Axis Inn, Windsor House y Sansiraka ' +
     'tienen planes distintos a Solo Desayuno. Sin plan indicado devuelve solo Solo Desayuno e informa en otherPlansAvailableByHotel qué otros planes existen; ' +
     'para cotizar Media Pensión o Pensión Completa vuelve a consultar con el parámetro plan. Guarda roomId y rateId: se necesitan para reservar. ' +
-    'hotelsWithoutAvailability lista los hoteles de la ciudad sin disponibilidad: no los vuelvas a consultar, solo menciónalo.',
+    'hotelsWithoutAvailability lista los hoteles de la ciudad sin disponibilidad: no los vuelvas a consultar, solo menciónalo. ' +
+    'quoteTotals trae los totales ya sumados por hotel: NO hagas sumas propias; reply_to_email rechaza montos que no provengan de las herramientas.',
   schema: z.object({
     city: cityEnum,
     hotel: hotelEnum.optional(),
@@ -64,6 +66,44 @@ export const checkAvailabilityTool = defineTool({
         otherPlansByHotel[name] = [...new Set([...(otherPlansByHotel[name] ?? []), o.plan])];
       }
     }
+    // Montos legítimos (precios, múltiplos y sumas): reply_to_email rechaza cualquier otro monto en pesos.
+    const roomCount = rawArgs.rooms.length;
+    const groups = new Map<string, typeof available>();
+    for (const o of available) {
+      const key = `${o.hotel}|${o.plan}`;
+      groups.set(key, [...(groups.get(key) ?? []), o]);
+    }
+    for (const group of groups.values()) {
+      for (const field of ['priceFinal', 'priceBeforeTax'] as const) {
+        const pricesByRoom = Array.from({ length: roomCount }, (_, i) => group.filter((o) => o.roomIndex === i).map((o) => o[field]));
+        const usable = pricesByRoom.filter((p) => p.length > 0);
+        const { amounts, complete } = legitimateTotals(usable);
+        for (const a of amounts) state.knownAmounts.add(a);
+        if (!complete) state.amountsVerifiable = false;
+      }
+    }
+    // Totales ya sumados por código para la combinación más económica de cada hotel (el modelo NO debe sumar por su cuenta).
+    const quoteTotals = [...groups.values()]
+      .filter((g) => g[0] && g[0].plan === planShown)
+      .map((g) => {
+        const cheapestPerRoom = Array.from({ length: roomCount }, (_, i) =>
+          g.filter((o) => o.roomIndex === i).sort((a, b) => a.priceFinal - b.priceFinal)[0],
+        );
+        if (cheapestPerRoom.some((o) => !o)) return null;
+        return {
+          hotelName: HOTELS[g[0].hotel].name,
+          plan: g[0].plan,
+          cheapestTotalFinal: cheapestPerRoom.reduce((n, o) => n + o.priceFinal, 0),
+          cheapestTotalBeforeTax: cheapestPerRoom.reduce((n, o) => n + o.priceBeforeTax, 0),
+          cheapestPerRoom: cheapestPerRoom.map((o) => ({ roomIndex: o.roomIndex, roomName: o.roomName, priceFinal: o.priceFinal })),
+        };
+      })
+      .filter(Boolean);
+    for (const t of quoteTotals) {
+      state.knownAmounts.add(t!.cheapestTotalFinal);
+      state.knownAmounts.add(t!.cheapestTotalBeforeTax);
+    }
+
     // Cerrar el tema: el modelo tiende a insistir en hoteles que simplemente no tienen disponibilidad.
     const withAvailability = new Set(available.map((o) => o.hotel));
     const hotelsWithoutAvailability = Object.values(HOTELS)
@@ -78,6 +118,7 @@ export const checkAvailabilityTool = defineTool({
         ? { note: 'El cliente no pidió un plan de alimentación: se muestra solo Solo Desayuno. No vuelvas a consultar otros planes; avisa que existen bajo solicitud.' }
         : {}),
       otherPlansAvailableByHotel: otherPlansByHotel,
+      quoteTotals,
       options,
     };
   },
