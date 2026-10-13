@@ -247,3 +247,18 @@ describe('reply_to_email', () => {
     expect(ctx.state.replied).toBe('drafted');
   });
 });
+
+describe('bookingNotes', () => {
+  it('lists the booking specs and who created it', async () => {
+    const { bookingNotes } = await import('../src/tools/action-tools');
+    const n = bookingNotes(
+      { hotel: 'AZUAN', checkIn: '2026-12-01', nights: 2, quotedPrice: 538000 },
+      [{ roomId: '83', rateId: '51', adults: 2, childrenAges: [7] }],
+      'Ana Pérez <ana@x.com>',
+    );
+    expect(n).toContain('Azuan Suites');
+    expect(n).toContain('2026-12-01');
+    expect(n).toContain('niños de 7 años');
+    expect(n).toMatch(/Reserva creada por valeria Correos ana@x.com$/);
+  });
+});

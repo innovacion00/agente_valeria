@@ -31,6 +31,23 @@ const QUOTE_FORBIDDEN: { pattern: RegExp; message: string }[] = [
   },
 ];
 
+/** Dirección de correo de un remitente ("Ana <ana@x.com>" -> "ana@x.com"). */
+function senderAddress(from: string): string {
+  return from.match(/<([^>]+)>/)?.[1].trim() ?? from.trim();
+}
+
+/** Notas de la reserva en Autocore: especificaciones de lo reservado y quién la creó. */
+export function bookingNotes(
+  b: { hotel: keyof typeof HOTELS; checkIn: string; nights: number; quotedPrice: number },
+  rooms: { roomId: string; rateId: string; adults: number; childrenAges: number[] }[],
+  from: string,
+): string {
+  const detail = rooms
+    .map((r, i) => `Hab ${i + 1}: ${r.adults} adulto(s)${r.childrenAges.length ? `, niños de ${r.childrenAges.join(', ')} años` : ', sin niños'} (room ${r.roomId}, tarifa ${r.rateId})`)
+    .join('; ');
+  return `${HOTELS[b.hotel].name}, entrada ${b.checkIn}, ${b.nights} noche(s), ${detail}. Total cotizado: ${cop(b.quotedPrice)}. Reserva creada por valeria Correos ${senderAddress(from)}`;
+}
+
 export const createBookingTool = defineTool({
   name: 'create_booking',
   description:
@@ -59,7 +76,7 @@ export const createBookingTool = defineTool({
     }),
     quotedPrice: z.number().positive(),
   }),
-  run: async (args, { deps, thread, state }) => {
+  run: async (args, { deps, thread, state, email }) => {
     if (args.rooms.length >= GROUP_ROOM_THRESHOLD) {
       return holdEmail(state, 'escalated', `Reserva grupal de ${args.rooms.length} habitaciones: la gestiona una persona`);
     }
@@ -109,6 +126,7 @@ export const createBookingTool = defineTool({
       nights: args.nights,
       rooms,
       guest: args.guest,
+      notes: bookingNotes(args, rooms, email.from),
       sendLink: true,
     });
     return {

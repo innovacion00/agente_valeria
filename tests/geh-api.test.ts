@@ -174,6 +174,19 @@ describe('GehBookingApi.createBooking', () => {
     expect(body.reservation.roomsData[0]).toMatchObject({ id: '83421', rateId: '51461', quantity: '1', adults: '2', children: '2' });
   });
 
+  it('sends children_ages "0" without minors and always sends notes (Autocore requires both)', async () => {
+    const { client, calls } = api(() => ({ body: { success: true, data: { msg: 'ok', chatbot_id: 'CB1' } } }));
+    await client.createBooking({
+      hotel: 'AZUAN', checkIn: '2026-12-01', nights: 1, sendLink: true,
+      rooms: [{ roomId: '1', rateId: '2', adults: 2, childrenAges: [] }],
+      guest: { firstName: 'Juan', lastName: 'Pérez', email: 'j@x.com', phone: '3001234567' },
+      notes: 'Reserva creada por valeria Correos ana@x.com',
+    });
+    const r = JSON.parse(String(calls[0].init.body)).reservation;
+    expect(r.children_ages).toBe('0');
+    expect(r.notes).toBe('Reserva creada por valeria Correos ana@x.com');
+  });
+
   it('throws when the API does not return an identifier', async () => {
     const { client } = api(() => ({ body: { success: false } }));
     await expect(

@@ -227,7 +227,8 @@ export class GehBookingApi implements BookingApi {
           nights: String(b.nights),
           adults: String(b.rooms.reduce((n, r) => n + r.adults, 0)),
           children: String(ages.length),
-          ...(ages.length ? { children_ages: ages.join(',') } : {}),
+          // Autocore exige el campo: sin menores se envía 0.
+          children_ages: ages.length ? ages.join(',') : '0',
           rooms: String(b.rooms.length),
           roomsData: b.rooms.map((r) => ({
             id: r.roomId,
@@ -242,7 +243,8 @@ export class GehBookingApi implements BookingApi {
           city: CITY_NAMES[hotel.city],
           country: 'CO',
           currency: 'COP',
-          ...(b.notes ? { notes: b.notes } : {}),
+          // Autocore exige el campo.
+          notes: b.notes ?? '',
         },
         send_link: b.sendLink,
       },
