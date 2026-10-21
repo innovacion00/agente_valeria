@@ -35,6 +35,7 @@ El agente no mira solo los "no leídos". Cada ciclo revisa los hilos de la bande
 - Si el último mensaje del hilo es de reservas@gehsuites.com, el hilo ya está respondido y se salta.
 - Si hay un **borrador** posterior al último mensaje (de una persona o del propio agente en modo `draft`), el hilo se salta: alguien ya está preparando la respuesta y el agente no escribe encima. Los borradores tampoco se ven como mensajes enviados en el contexto del agente.
 - Si el cliente vuelve a escribir después de una respuesta nuestra, el hilo vuelve a estar pendiente.
+- Solo atiende hilos cortos: hasta `MAX_THREAD_PREVIOUS_MESSAGES` mensajes previos al actual (2 por defecto: la solicitud y nuestra respuesta). Un hilo más largo se escala a una persona. El agente lee el hilo completo para no volver a pedir datos que ya solicitó o que el cliente ya dio.
 - Cada mensaje se procesa una sola vez (queda registrado en la base de datos), así que no se responde dos veces.
 - Si alguien respondió por otro medio (teléfono, WhatsApp) o desde otra cuenta, el agente no lo sabe y puede responder igual: por eso conviene empezar en `draft` y mantener `LOOKBACK_DAYS` bajo.
 

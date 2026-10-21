@@ -1,6 +1,16 @@
 import type { EmailStatus } from '../store/store';
 import type { InboundEmail, Mode } from '../types';
 
+/** Tipo de respuesta que dio el agente, deducido de las herramientas que usó. */
+export type ResponseCategory =
+  | 'booking_created'
+  | 'booking_cancelled'
+  | 'payment_link'
+  | 'booking_status'
+  | 'quotation'
+  | 'hotel_info'
+  | 'data_request';
+
 /** Lo que el ciclo sabe de cada correo atendido; el reporte lo traduce al formato del agente anterior. */
 export interface CycleItem {
   email: InboundEmail;
@@ -8,6 +18,35 @@ export interface CycleItem {
   reason: string;
   /** Cuerpo de la respuesta (o borrador) redactada, si hubo. */
   responseBody?: string;
+  /** Categoría de la respuesta; solo si hubo respuesta. */
+  category?: ResponseCategory;
+}
+
+type LoggedAction = { tool: string; result: string };
+
+function succeeded(actions: LoggedAction[], tool: string, flag: 'success' | 'cancelled'): boolean {
+  return actions.some((a) => {
+    if (a.tool !== tool) return false;
+    try {
+      return (JSON.parse(a.result) as Record<string, unknown>)[flag] === true;
+    } catch {
+      return false;
+    }
+  });
+}
+
+/**
+ * Qué tipo de respuesta dio el agente según lo que hizo antes de responder. Se prioriza la acción más "fuerte";
+ * una respuesta sin ninguna consulta ni acción exitosa es una solicitud de datos al cliente.
+ */
+export function classifyResponse(actions: LoggedAction[]): ResponseCategory {
+  if (succeeded(actions, 'create_booking', 'success')) return 'booking_created';
+  if (succeeded(actions, 'cancel_booking', 'cancelled')) return 'booking_cancelled';
+  if (succeeded(actions, 'generate_payment_link', 'success')) return 'payment_link';
+  if (succeeded(actions, 'confirm_or_check_booking', 'success')) return 'booking_status';
+  if (actions.some((a) => a.tool === 'check_availability')) return 'quotation';
+  if (actions.some((a) => a.tool === 'get_hotel_info')) return 'hotel_info';
+  return 'data_request';
 }
 
 export interface CycleReportInput {
@@ -101,6 +140,7 @@ export function buildReportData(input: CycleReportInput): Record<string, unknown
       byStatus: tally(items.map((i) => STATUS_MAP[i.status])),
       byAction: tally(items.map((i) => ACTION_MAP[i.status])),
       byDecisionSource: tally(items.map(() => 'agent')),
+      byCategory: tally(items.flatMap((i) => (i.category ? [i.category] : []))),
       byTemplate: tally(items.map((i) => (i.status === 'escalated' || i.status === 'suppressed' ? 'escalation.md' : 'unknown'))),
       byDomain: tally(items.map((i) => domainOf(i.email.from))),
       bySender: tally(items.map((i) => i.email.from)),
@@ -120,6 +160,7 @@ export function buildReportData(input: CycleReportInput): Record<string, unknown
       status: STATUS_MAP[i.status],
       agentStatus: i.status,
       action: ACTION_MAP[i.status],
+      category: i.category ?? null,
       needsHuman: i.status === 'escalated' || i.status === 'suppressed' || i.status === 'error',
       decisionSource: 'agent',
       notes: i.reason ? [i.reason] : [],

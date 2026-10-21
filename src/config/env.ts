@@ -16,6 +16,8 @@ const schema = z.object({
   MAX_REPLIES_PER_THREAD_PER_DAY: z.coerce.number().int().positive().default(3),
   /** Minutos que se espera antes de responder un correo nuevo, para que una persona pueda atenderlo primero. */
   MIN_EMAIL_AGE_MINUTES: z.coerce.number().int().nonnegative().default(5),
+  /** Un hilo con más mensajes previos que esto (sin contar el actual) lo atiende una persona, no el agente. */
+  MAX_THREAD_PREVIOUS_MESSAGES: z.coerce.number().int().nonnegative().default(2),
   MAX_THREADS_PER_CYCLE: z.coerce.number().int().positive().default(100),
   LEGAL_FORWARD_TO: z.string().default('alejandrodussan@gmail.com'),
   /** Reporte de cada ciclo a la API OpenClaw. Sin clave, el reporte queda desactivado. */

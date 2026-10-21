@@ -68,6 +68,19 @@ describe('processEmail', () => {
     expect(store.actionsFor('m1').map((a) => a.tool)).toEqual(['get_hotel_info', 'reply_to_email']);
   });
 
+  it('answers a thread with 2 previous messages (request + our reply) and escalates a longer one', async () => {
+    const msg = (id: string, fromUs: boolean): ThreadMessage => ({ id, from: fromUs ? 'reservas@gehsuites.com' : 'Cliente <cliente@gmail.com>', date: 'd', body: fromUs ? 'Respuesta\nAtentamente,\nGeh Suites Hotels' : 'texto', fromUs });
+    const short = setup('auto', [toolCall('reply_to_email', { body: 'Estimado cliente, con gusto le ayudamos.' }), done]);
+    short.gateway.threads['t1'] = [msg('a', false), msg('b', true), msg('m1', false)];
+    expect(await processEmail(short.deps, makeEmail({ body: 'La ciudad es Cartagena' }))).toBe('replied');
+
+    const long = setup('auto');
+    long.gateway.threads['t1'] = [msg('a', false), msg('b', true), msg('c', false), msg('d', true), msg('m1', false)];
+    expect(await processEmail(long.deps, makeEmail({ body: 'La ciudad es Cartagena' }))).toBe('escalated');
+    expect(long.llm.seen).toHaveLength(0);
+    expect(long.store.statusOf('m1')?.reason).toContain('Hilo largo');
+  });
+
   it('draft mode records "drafted" and does not send', async () => {
     const { deps, gateway } = setup('draft', [
       toolCall('reply_to_email', { body: 'Estimado cliente, con gusto le ayudamos.' }),

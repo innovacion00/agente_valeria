@@ -52,4 +52,10 @@ describe('Store', () => {
     expect(actions[0].tool).toBe('check_availability');
     expect(JSON.parse(actions[0].args)).toEqual({ a: 1 });
   });
+
+  it('stores tool arguments that already arrive as JSON text without encoding them twice', () => {
+    const s = new Store(':memory:', 'auto');
+    s.logAction('e1', 'reply_to_email', '{"body":"Estimado cliente"}', { success: true });
+    expect(JSON.parse(s.actionsFor('e1')[0].args)).toEqual({ body: 'Estimado cliente' });
+  });
 });

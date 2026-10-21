@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { buildReportData, OpenClawReporter, type CycleReportInput } from '../src/reporting/openclaw';
+import { buildReportData, classifyResponse, OpenClawReporter, type CycleReportInput } from '../src/reporting/openclaw';
 import { makeEmail } from './helpers/fakes';
 
 const base = (over: Partial<CycleReportInput> = {}): CycleReportInput => ({
@@ -74,5 +74,30 @@ describe('OpenClawReporter', () => {
     expect(r.enabled).toBe(false);
     expect(await r.report(base())).toBe(false);
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+});
+
+describe('classifyResponse', () => {
+  const act = (tool: string, result: unknown = {}) => ({ tool, result: JSON.stringify(result) });
+  it('classifies each kind of reply by what the agent did', () => {
+    expect(classifyResponse([act('reply_to_email')])).toBe('data_request');
+    expect(classifyResponse([act('check_availability', { options: [] }), act('reply_to_email')])).toBe('quotation');
+    expect(classifyResponse([act('check_availability'), act('create_booking', { success: true, locator: 'CB1' }), act('reply_to_email')])).toBe('booking_created');
+    expect(classifyResponse([act('confirm_or_check_booking', { success: true }), act('reply_to_email')])).toBe('booking_status');
+    expect(classifyResponse([act('cancel_booking', { cancelled: true }), act('reply_to_email')])).toBe('booking_cancelled');
+    expect(classifyResponse([act('generate_payment_link', { success: true }), act('reply_to_email')])).toBe('payment_link');
+    expect(classifyResponse([act('get_hotel_info'), act('reply_to_email')])).toBe('hotel_info');
+  });
+  it('does not count a failed action', () => {
+    expect(classifyResponse([act('create_booking', { success: false, error: 'x' }), act('reply_to_email')])).toBe('data_request');
+  });
+  it('reports category per item and a byCategory tally', () => {
+    const d = buildReportData(base({ items: [
+      { email: makeEmail({ id: 'a' }), status: 'replied', reason: '', responseBody: 'x', category: 'quotation' },
+      { email: makeEmail({ id: 'b' }), status: 'replied', reason: '', responseBody: 'x', category: 'quotation' },
+      { email: makeEmail({ id: 'c' }), status: 'escalated', reason: 'r' },
+    ] })) as any;
+    expect(d.metrics.byCategory).toEqual({ quotation: 2 });
+    expect(d.items.map((i: any) => i.category)).toEqual(['quotation', 'quotation', null]);
   });
 });

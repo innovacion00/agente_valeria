@@ -28,6 +28,8 @@ export interface PipelineDeps {
   limits?: { repliesPerHour: number; repliesPerThreadPerDay: number };
   /** Un correo más reciente que esto se deja esperar sin registrarlo, para que una persona lo atienda primero. */
   minEmailAgeMinutes?: number;
+  /** Máximo de mensajes previos (sin contar el actual) que puede tener un hilo para que el agente lo atienda. Por defecto 2. */
+  maxPreviousMessages?: number;
   now: () => Date;
   log: (msg: string) => void;
 }
@@ -92,6 +94,15 @@ export async function processEmail(deps: PipelineDeps, email: InboundEmail): Pro
 
     // Si una persona del equipo ya escribió en este hilo (mensaje nuestro SIN la firma del agente), la conversación es suya:
     // el agente no interviene para no contradecirla ni duplicar respuestas.
+    // El agente solo atiende hilos cortos (por defecto, como máximo 2 mensajes previos al actual: la solicitud y nuestra respuesta);
+    // una conversación más larga la continúa una persona.
+    const maxPrevious = deps.maxPreviousMessages ?? 2;
+    const previousCount = thread.filter((m) => m.id !== email.id).length;
+    if (previousCount > maxPrevious) {
+      deps.store.recordOutcome(ref, 'escalated', `Hilo largo: ya tiene ${previousCount} mensajes previos (el agente atiende hasta ${maxPrevious})`);
+      return 'escalated';
+    }
+
     const marker = signatureMarker(deps.signature);
     if (marker && thread.some((m) => m.fromUs && !m.body.includes(marker))) {
       deps.store.recordOutcome(ref, 'escalated', 'Conversación atendida por una persona del equipo: el agente no interviene');

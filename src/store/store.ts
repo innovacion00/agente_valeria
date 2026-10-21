@@ -114,7 +114,8 @@ export class Store {
   logAction(emailId: string, tool: string, args: unknown, result: unknown): void {
     this.db
       .prepare('INSERT INTO actions (email_id, tool, args, result, at) VALUES (?, ?, ?, ?, ?)')
-      .run(emailId, tool, JSON.stringify(args), JSON.stringify(result), new Date().toISOString());
+      // Los argumentos del modelo ya llegan como texto JSON: se guardan tal cual para no codificarlos dos veces.
+      .run(emailId, tool, typeof args === 'string' ? args : JSON.stringify(args), JSON.stringify(result), new Date().toISOString());
   }
 
   actionsFor(emailId: string): { tool: string; args: string; result: string }[] {

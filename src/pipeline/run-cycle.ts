@@ -1,4 +1,4 @@
-import type { CycleItem } from '../reporting/openclaw';
+import { classifyResponse, type CycleItem } from '../reporting/openclaw';
 import { processEmail, type PipelineDeps } from './process-email';
 
 export interface CycleResult {
@@ -9,8 +9,8 @@ export interface CycleResult {
 }
 
 /** Cuerpo de la respuesta redactada para un correo, tomado del registro de acciones. */
-function replyBodyOf(deps: PipelineDeps, emailId: string): string | undefined {
-  const reply = deps.store.actionsFor(emailId).filter((a) => a.tool === 'reply_to_email').at(-1);
+function replyBodyOf(actions: { tool: string; args: string }[]): string | undefined {
+  const reply = actions.filter((a) => a.tool === 'reply_to_email').at(-1);
   if (!reply) return undefined;
   try {
     const body = (JSON.parse(reply.args) as { body?: unknown }).body;
@@ -36,11 +36,14 @@ export async function runCycle(deps: PipelineDeps): Promise<CycleResult> {
       const status = await processEmail(deps, email);
       results[status] = (results[status] ?? 0) + 1;
       if (status !== 'skipped') {
+        const actions = deps.store.actionsFor(email.id);
+        const responseBody = replyBodyOf(actions);
         items.push({
           email,
           status,
           reason: deps.store.statusOf(email.id)?.reason ?? '',
-          responseBody: replyBodyOf(deps, email.id),
+          responseBody,
+          category: responseBody === undefined ? undefined : classifyResponse(actions),
         });
       }
     } catch (err) {
