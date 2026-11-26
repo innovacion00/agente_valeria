@@ -18,9 +18,18 @@ describe('banks', () => {
     }
   });
 
-  it('AZUAN, AXIS, AVEXI and RODADERO share the same accounts', () => {
+  it('AVEXI has only its own Davivienda savings account', () => {
+    const { text, swift } = bankInstructions('AVEXI');
+    expect(text).toContain('Titular: CRISTIAN DAVID DUSSAN THERAN');
+    expect(text).toContain('Cuenta de Ahorros: 0550540600046481');
+    expect(text).toContain('NIT: 1047462002');
+    expect(text).not.toContain('Caribe Hoteles');
+    expect(swift).toEqual({ Davivienda: 'CAFECOBB' });
+  });
+
+  it('AZUAN, AXIS and RODADERO share the same accounts', () => {
     const a = bankInstructions('AZUAN').text;
-    for (const h of ['AXIS', 'AVEXI', 'RODADERO'] as const) {
+    for (const h of ['AXIS', 'RODADERO'] as const) {
       expect(bankInstructions(h).text).toContain('057169989969');
     }
     expect(a).toContain('Caribe Hoteles & Suites S.A.S');

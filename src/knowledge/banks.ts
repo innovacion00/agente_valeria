@@ -28,8 +28,14 @@ export const BANK_GROUPS: Record<string, BankGroup> = {
       { bank: 'Davivienda', holder: 'SMART STAY SAS', type: 'Cuenta Corriente', number: '057169987054', nit: '901691840-2' },
     ],
   },
-  AZUAN_AXIS_AVEXI_RODADERO: {
-    hotels: ['AZUAN', 'AXIS', 'AVEXI', 'RODADERO'],
+  AVEXI: {
+    hotels: ['AVEXI'],
+    accounts: [
+      { bank: 'Davivienda', holder: 'CRISTIAN DAVID DUSSAN THERAN', type: 'Cuenta de Ahorros', number: '0550540600046481', nit: '1047462002' },
+    ],
+  },
+  AZUAN_AXIS_RODADERO: {
+    hotels: ['AZUAN', 'AXIS', 'RODADERO'],
     accounts: [
       { bank: 'Davivienda', holder: 'Caribe Hoteles & Suites S.A.S', type: 'Cuenta Corriente', number: '057169989969', nit: '900 801 256-0' },
       { bank: 'Bancolombia', holder: 'Caribe Hoteles & Suites S.A.S', type: 'Cuenta Corriente', number: '098-0000-1054', nit: '900 801 256-0' },
