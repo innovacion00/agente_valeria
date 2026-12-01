@@ -8,6 +8,7 @@ export interface BankAccount {
   type: 'Cuenta Corriente' | 'Cuenta de Ahorros';
   number: string;
   nit?: string;
+  cc?: string;
 }
 
 export interface BankGroup {
@@ -21,24 +22,22 @@ export const SWIFT: Record<BankName, string> = {
 };
 
 export const BANK_GROUPS: Record<string, BankGroup> = {
-  SANSIRAKA: {
-    hotels: ['SANSIRAKA'],
-    accounts: [
-      { bank: 'Bancolombia', holder: 'SMART STAY SAS', type: 'Cuenta Corriente', number: '08500008723', nit: '901691840-2' },
-      { bank: 'Davivienda', holder: 'SMART STAY SAS', type: 'Cuenta Corriente', number: '057169987054', nit: '901691840-2' },
-    ],
-  },
   AVEXI: {
     hotels: ['AVEXI'],
     accounts: [
       { bank: 'Davivienda', holder: 'CRISTIAN DAVID DUSSAN THERAN', type: 'Cuenta de Ahorros', number: '0550540600046481', nit: '1047462002' },
     ],
   },
-  AZUAN_AXIS_RODADERO: {
-    hotels: ['AZUAN', 'AXIS', 'RODADERO'],
+  AZUAN_AXIS: {
+    hotels: ['AZUAN', 'AXIS'],
     accounts: [
       { bank: 'Davivienda', holder: 'Caribe Hoteles & Suites S.A.S', type: 'Cuenta Corriente', number: '057169989969', nit: '900 801 256-0' },
-      { bank: 'Bancolombia', holder: 'Caribe Hoteles & Suites S.A.S', type: 'Cuenta Corriente', number: '098-0000-1054', nit: '900 801 256-0' },
+    ],
+  },
+  RODADERO: {
+    hotels: ['RODADERO'],
+    accounts: [
+      { bank: 'Bancolombia', holder: 'OPERADORA IRREVERENTE SAS', type: 'Cuenta de Ahorros', number: '9160000513', nit: '901690634' },
     ],
   },
   WINDSOR: {
@@ -51,25 +50,28 @@ export const BANK_GROUPS: Record<string, BankGroup> = {
   MARINA: {
     hotels: ['MARINA'],
     accounts: [
+      { bank: 'Davivienda', holder: 'DT HOTELES & INN S.A.S', type: 'Cuenta Corriente', number: '0571-6999 0330', nit: '900.725.984-9' },
       { bank: 'Bancolombia', holder: 'DT HOTELES & INN SAS', type: 'Cuenta Corriente', number: '098-000011-52', nit: '900.725.984-9' },
     ],
   },
-  AIXO: {
-    hotels: ['AIXO'],
+  ECONO: {
+    hotels: ['AIXO', 'SANSIRAKA'],
     accounts: [
+      { bank: 'Davivienda', holder: 'Econo Hotel Group', type: 'Cuenta Corriente', number: '057169988813', nit: '901116843-1' },
       { bank: 'Bancolombia', holder: 'Econo Hotel Group', type: 'Cuenta Corriente', number: '09800001143', nit: '901116843-1' },
     ],
   },
   BOQUILLA: {
     hotels: ['BOQUILLA'],
     accounts: [
-      { bank: 'Bancolombia', holder: 'JARSY BARBOSA CALVO', type: 'Cuenta de Ahorros', number: '098-000089-57' },
+      { bank: 'Bancolombia', holder: 'JARSY ESLYN BARBOZA CALVO', type: 'Cuenta de Ahorros', number: '098-000089-57' },
     ],
   },
   PLAYA_SALGUERO: {
     hotels: ['PLAYA_SALGUERO'],
     accounts: [
-      { bank: 'Bancolombia', holder: 'EVELYN PAOLA RIOS ARRIETA', type: 'Cuenta de Ahorros', number: '098-000019-82' },
+      { bank: 'Bancolombia', holder: 'EVELYN PAOLA RIOS ARRIETA', type: 'Cuenta de Ahorros', number: '098-000019-82', cc: '45564561' },
+      { bank: 'Davivienda', holder: 'EVELYN PAOLA RIOS ARRIETA', type: 'Cuenta Corriente', number: '057160020129', cc: '45564561' },
     ],
   },
 };
@@ -83,6 +85,7 @@ function groupFor(hotel: HotelId): BankGroup {
 function renderAccount(a: BankAccount): string {
   const lines = [`Banco ${a.bank}`, `Titular: ${a.holder}`, `${a.type}: ${a.number}`];
   if (a.nit) lines.push(`NIT: ${a.nit}`);
+  if (a.cc) lines.push(`CC: ${a.cc}`);
   return lines.join('\n');
 }
 

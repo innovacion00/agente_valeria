@@ -27,20 +27,41 @@ describe('banks', () => {
     expect(swift).toEqual({ Davivienda: 'CAFECOBB' });
   });
 
-  it('AZUAN, AXIS and RODADERO share the same accounts', () => {
-    const a = bankInstructions('AZUAN').text;
-    for (const h of ['AXIS', 'RODADERO'] as const) {
-      expect(bankInstructions(h).text).toContain('057169989969');
+  it('AZUAN y AXIS solo tienen la Davivienda de Caribe Hoteles', () => {
+    for (const h of ['AZUAN', 'AXIS'] as const) {
+      const { text, swift } = bankInstructions(h);
+      expect(text).toContain('Caribe Hoteles & Suites S.A.S');
+      expect(text).toContain('Cuenta Corriente: 057169989969');
+      expect(text).not.toContain('098-0000-1054');
+      expect(swift).toEqual({ Davivienda: 'CAFECOBB' });
     }
-    expect(a).toContain('Caribe Hoteles & Suites S.A.S');
-    expect(a).toContain('098-0000-1054');
   });
 
-  it('never mixes accounts across groups', () => {
-    const abi = bankInstructions('SANSIRAKA').text;
-    expect(abi).toContain('SMART STAY SAS');
-    expect(abi).not.toContain('057169989969');
-    expect(abi).not.toContain('Caribe Hoteles');
+  it('RODADERO tiene su propia cuenta de ahorros', () => {
+    const { text, swift } = bankInstructions('RODADERO');
+    expect(text).toContain(
+      ['Banco Bancolombia', 'Titular: OPERADORA IRREVERENTE SAS', 'Cuenta de Ahorros: 9160000513', 'NIT: 901690634'].join('\n'),
+    );
+    expect(text).not.toContain('Caribe Hoteles');
+    expect(swift).toEqual({ Bancolombia: 'COLOCOBM' });
+  });
+
+  it('SANSIRAKA y AIXO cobran en las dos cuentas de Econo', () => {
+    for (const h of ['SANSIRAKA', 'AIXO'] as const) {
+      const { text, swift } = bankInstructions(h);
+      expect(text).toContain('Titular: Econo Hotel Group');
+      expect(text).toContain('Cuenta Corriente: 057169988813');
+      expect(text).toContain('Cuenta Corriente: 09800001143');
+      expect(text).toContain('NIT: 901116843-1');
+      expect(text).not.toContain('SMART STAY');
+      expect(swift).toEqual({ Davivienda: 'CAFECOBB', Bancolombia: 'COLOCOBM' });
+    }
+  });
+
+  it('MARINA tiene Davivienda y Bancolombia', () => {
+    const { text } = bankInstructions('MARINA');
+    expect(text).toContain('Cuenta Corriente: 0571-6999 0330');
+    expect(text).toContain('Cuenta Corriente: 098-000011-52');
   });
 
   it('includes the hotel name and the proof-of-payment instruction', () => {
@@ -51,17 +72,20 @@ describe('banks', () => {
   });
 
   it('exposes SWIFT codes only for banks in that group', () => {
-    expect(bankInstructions('MARINA').swift).toEqual({ Bancolombia: 'COLOCOBM' });
-    expect(bankInstructions('AZUAN').swift).toEqual({ Davivienda: 'CAFECOBB', Bancolombia: 'COLOCOBM' });
+    expect(bankInstructions('BOQUILLA').swift).toEqual({ Bancolombia: 'COLOCOBM' });
+    expect(bankInstructions('MARINA').swift).toEqual({ Davivienda: 'CAFECOBB', Bancolombia: 'COLOCOBM' });
   });
 
   it('uses the corrected Boquilla and Playa Salguero details', () => {
-    const b = bankInstructions('BOQUILLA').text;
-    expect(b).toContain('Cuenta de Ahorros: 098-000089-57');
-    expect(b).toContain('JARSY BARBOSA CALVO');
+    const boq = bankInstructions('BOQUILLA').text;
+    expect(boq).toContain('Cuenta de Ahorros: 098-000089-57');
+    expect(boq).toContain('JARSY ESLYN BARBOZA CALVO');
     const p = bankInstructions('PLAYA_SALGUERO').text;
     expect(p).toContain('EVELYN PAOLA RIOS ARRIETA');
-    expect(p).toContain('098-000019-82');
+    expect(p).toContain('Cuenta de Ahorros: 098-000019-82');
+    expect(p).toContain('Cuenta Corriente: 057160020129');
+    expect(p).toContain('CC: 45564561');
+    expect(p).not.toContain('NIT');
   });
 });
 
